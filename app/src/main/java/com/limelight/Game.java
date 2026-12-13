@@ -1318,6 +1318,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return (byte) modifierFlags;
     }
 
+    private int getSoftKeyboardCharacter(KeyEvent event) {
+        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0 ||
+                event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed()) {
+            return 0;
+        }
+
+        int codePoint = event.getUnicodeChar();
+        return Character.isValidCodePoint(codePoint) && !Character.isISOControl(codePoint) ? codePoint : 0;
+    }
+
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         return handleKeyDown(event) || super.onKeyDown(keyCode, event);
@@ -1370,6 +1380,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return false;
             }
 
+            // Some IMEs still send printable text as key events. Use the character selected
+            // on Android so it is independent of the host's physical keyboard layout.
+            int softKeyboardCharacter = getSoftKeyboardCharacter(event);
+            if (softKeyboardCharacter != 0) {
+                return handleTextInput(new String(Character.toChars(softKeyboardCharacter)));
+            }
+
             // We'll send it as a raw key event if we have a key mapping, otherwise we'll send it
             // as UTF-8 text (if it's a printable character).
             short translated = keyboardTranslator.translate(event.getKeyCode(), event.getDeviceId());
@@ -1381,8 +1398,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 // UTF-8 events don't auto-repeat on the host side.
                 int unicodeChar = event.getUnicodeChar();
                 if ((unicodeChar & KeyCharacterMap.COMBINING_ACCENT) == 0 && (unicodeChar & KeyCharacterMap.COMBINING_ACCENT_MASK) != 0) {
-                    conn.sendUtf8Text(""+(char)unicodeChar);
-                    return true;
+                    return handleTextInput(new String(Character.toChars(unicodeChar)));
                 }
 
                 return false;
@@ -1449,6 +1465,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return false;
             }
 
+            if (getSoftKeyboardCharacter(event) != 0) {
+                return true;
+            }
+
             short translated = keyboardTranslator.translate(event.getKeyCode(), event.getDeviceId());
             if (translated == 0) {
                 // If we sent this event as UTF-8 on key down, also report that it was handled
@@ -1482,7 +1502,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return false;
         }
 
-        conn.sendUtf8Text(event.getCharacters());
+        return handleTextInput(event.getCharacters());
+    }
+
+    @Override
+    public boolean handleTextInput(String text) {
+        if (!grabbedInput || conn == null || text.isEmpty()) {
+            return false;
+        }
+
+        conn.sendUtf8Text(text);
         return true;
     }
 
@@ -1499,6 +1528,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void toggleKeyboard() {
         LimeLog.info("Toggling keyboard overlay");
+        streamView.requestFocus();
         InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         inputManager.toggleSoftInput(0, 0);
     }
