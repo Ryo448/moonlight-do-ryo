@@ -1,0 +1,9 @@
+<resources>
+    <string name="stream_keyboard_shortcuts">Atalhos de teclado</string>
+    <string name="stream_keyboard_select_all">Selecionar tudo</string>
+    <string name="stream_keyboard_copy">Copiar</string>
+    <string name="stream_keyboard_paste">Colar</string>
+    <string name="stream_keyboard_cut">Cortar</string>
+    <string name="stream_keyboard_special">Teclas especiais</string>
+    <string name="stream_keyboard_release_key">Soltar %1$s</string>
+</resources>

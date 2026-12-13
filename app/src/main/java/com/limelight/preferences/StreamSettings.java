@@ -9,6 +9,8 @@ import android.media.MediaCodecInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.os.Handler;
 import android.os.Vibrator;
 import android.preference.CheckBoxPreference;
@@ -26,6 +28,10 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
 
 import com.limelight.LimeLog;
 import com.limelight.PcView;
@@ -124,6 +130,7 @@ public class StreamSettings extends Activity {
     public static class SettingsFragment extends PreferenceFragment {
         private int nativeResolutionStartIndex = Integer.MAX_VALUE;
         private boolean nativeFramerateShown = false;
+        private AlertDialog customResolutionDialog;
 
         private void setValue(String preferenceKey, String value) {
             ListPreference pref = (ListPreference) findPreference(preferenceKey);
@@ -213,6 +220,128 @@ public class StreamSettings extends Activity {
             nativeFramerateShown = true;
         }
 
+        private String formatCustomResolutionLabel(String customRes) {
+            String baseLabel = getResources().getString(R.string.resolution_custom);
+            if (PreferenceConfiguration.isValidResolutionString(customRes)) {
+                return baseLabel + " (" + customRes + ")";
+            }
+            return baseLabel;
+        }
+
+        private void addCustomResolutionEntry() {
+            ListPreference pref = (ListPreference) findPreference(PreferenceConfiguration.RESOLUTION_PREF_STRING);
+            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity());
+            String customRes = prefs.getString(PreferenceConfiguration.CUSTOM_RESOLUTION_PREF_STRING, null);
+
+            appendPreferenceEntry(pref, formatCustomResolutionLabel(customRes), PreferenceConfiguration.RES_CUSTOM);
+        }
+
+        private void updateCustomResolutionEntryLabel(ListPreference pref, String customRes) {
+            CharSequence[] entries = pref.getEntries();
+            CharSequence[] entryValues = pref.getEntryValues();
+            if (entries == null || entryValues == null) {
+                return;
+            }
+
+            CharSequence[] updatedEntries = Arrays.copyOf(entries, entries.length);
+            for (int i = 0; i < entryValues.length; i++) {
+                if (PreferenceConfiguration.RES_CUSTOM.equals(entryValues[i].toString())) {
+                    updatedEntries[i] = formatCustomResolutionLabel(customRes);
+                    break;
+                }
+            }
+            pref.setEntries(updatedEntries);
+        }
+
+        private Integer parseCustomDimension(EditText input) {
+            String text = input.getText().toString().trim();
+            try {
+                int value = Integer.parseInt(text);
+                if (value >= PreferenceConfiguration.MIN_CUSTOM_RESOLUTION &&
+                        value <= PreferenceConfiguration.MAX_CUSTOM_RESOLUTION) {
+                    return value;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+
+            input.setError(getString(R.string.custom_resolution_invalid_range,
+                    PreferenceConfiguration.MIN_CUSTOM_RESOLUTION,
+                    PreferenceConfiguration.MAX_CUSTOM_RESOLUTION));
+            input.requestFocus();
+            return null;
+        }
+
+        private void showCustomResolutionDialog(final ListPreference pref) {
+            if (customResolutionDialog != null && customResolutionDialog.isShowing()) {
+                customResolutionDialog.dismiss();
+            }
+
+            final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity());
+            View dialogView = LayoutInflater.from(getActivity()).inflate(R.layout.dialog_custom_resolution, null);
+            final EditText widthInput = dialogView.findViewById(R.id.customResolutionWidth);
+            final EditText heightInput = dialogView.findViewById(R.id.customResolutionHeight);
+
+            String initialRes = prefs.getString(PreferenceConfiguration.CUSTOM_RESOLUTION_PREF_STRING, null);
+            if (!PreferenceConfiguration.isValidResolutionString(initialRes)) {
+                initialRes = PreferenceConfiguration.resolveResolutionString(prefs);
+            }
+            String[] parts = initialRes.split("x");
+            if (parts.length == 2) {
+                widthInput.setText(parts[0]);
+                widthInput.setSelection(parts[0].length());
+                heightInput.setText(parts[1]);
+                heightInput.setSelection(parts[1].length());
+            }
+
+            final AlertDialog dialog = new AlertDialog.Builder(getActivity())
+                    .setTitle(R.string.title_custom_resolution_dialog)
+                    .setView(dialogView)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create();
+
+            dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+                @Override
+                public void onShow(DialogInterface dialogInterface) {
+                    final Button positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                    positiveButton.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            Integer width = parseCustomDimension(widthInput);
+                            if (width == null) {
+                                return;
+                            }
+                            Integer height = parseCustomDimension(heightInput);
+                            if (height == null) {
+                                return;
+                            }
+
+                            String customRes = width + "x" + height;
+                            prefs.edit().putString(PreferenceConfiguration.CUSTOM_RESOLUTION_PREF_STRING, customRes).apply();
+                            updateCustomResolutionEntryLabel(pref, customRes);
+                            pref.setValue(PreferenceConfiguration.RES_CUSTOM);
+                            resetBitrateToDefault(prefs, customRes, null);
+                            dialog.dismiss();
+                        }
+                    });
+
+                    heightInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+                        @Override
+                        public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+                            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                                positiveButton.performClick();
+                                return true;
+                            }
+                            return false;
+                        }
+                    });
+                }
+            });
+
+            customResolutionDialog = dialog;
+            dialog.show();
+        }
+
         private void removeValue(String preferenceKey, String value, Runnable onMatched) {
             int matchingCount = 0;
 
@@ -240,7 +369,7 @@ public class StreamSettings extends Activity {
                 outIndex++;
             }
 
-            if (pref.getValue().equalsIgnoreCase(value)) {
+            if (pref.getValue() != null && pref.getValue().equalsIgnoreCase(value)) {
                 onMatched.run();
             }
 
@@ -250,8 +379,8 @@ public class StreamSettings extends Activity {
         }
 
         private void resetBitrateToDefault(SharedPreferences prefs, String res, String fps) {
-            if (res == null) {
-                res = prefs.getString(PreferenceConfiguration.RESOLUTION_PREF_STRING, PreferenceConfiguration.DEFAULT_RESOLUTION);
+            if (res == null || PreferenceConfiguration.RES_CUSTOM.equals(res)) {
+                res = PreferenceConfiguration.resolveResolutionString(prefs);
             }
             if (fps == null) {
                 fps = prefs.getString(PreferenceConfiguration.FPS_PREF_STRING, PreferenceConfiguration.DEFAULT_FPS);
@@ -520,6 +649,7 @@ public class StreamSettings extends Activity {
                 int height = Math.min(metrics.widthPixels, metrics.heightPixels);
                 addNativeResolutionEntries(width, height, false);
             }
+            addCustomResolutionEntry();
 
             if (!PreferenceConfiguration.readPreferences(this.getActivity()).unlockFps) {
                 // We give some extra room in case the FPS is rounded down
@@ -619,6 +749,11 @@ public class StreamSettings extends Activity {
                     SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(SettingsFragment.this.getActivity());
                     String valueStr = (String) newValue;
 
+                    if (PreferenceConfiguration.RES_CUSTOM.equals(valueStr)) {
+                        showCustomResolutionDialog((ListPreference) preference);
+                        return false;
+                    }
+
                     // Detect if this value is the native resolution option
                     CharSequence[] values = ((ListPreference)preference).getEntryValues();
                     boolean isNativeRes = true;
@@ -667,6 +802,14 @@ public class StreamSettings extends Activity {
                     return true;
                 }
             });
+        }
+
+        @Override
+        public void onDestroy() {
+            if (customResolutionDialog != null && customResolutionDialog.isShowing()) {
+                customResolutionDialog.dismiss();
+            }
+            super.onDestroy();
         }
     }
 }

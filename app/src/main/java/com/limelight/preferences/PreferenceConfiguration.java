@@ -27,6 +27,7 @@ public class PreferenceConfiguration {
     private static final String LEGACY_ENABLE_51_SURROUND_PREF_STRING = "checkbox_51_surround";
 
     static final String RESOLUTION_PREF_STRING = "list_resolution";
+    static final String CUSTOM_RESOLUTION_PREF_STRING = "custom_resolution";
     static final String FPS_PREF_STRING = "list_fps";
     static final String BITRATE_PREF_STRING = "seekbar_bitrate_kbps";
     private static final String BITRATE_PREF_OLD_STRING = "seekbar_bitrate";
@@ -135,6 +136,10 @@ public class PreferenceConfiguration {
     public static final String RES_1440P = "2560x1440";
     public static final String RES_4K = "3840x2160";
     public static final String RES_NATIVE = "Native";
+    public static final String RES_CUSTOM = "custom";
+
+    public static final int MIN_CUSTOM_RESOLUTION = 128;
+    public static final int MAX_CUSTOM_RESOLUTION = 8192;
 
     public int width, height, fps;
     public int bitrate;
@@ -255,6 +260,44 @@ public class PreferenceConfiguration {
         }
     }
 
+    public static boolean isValidCustomResolution(int width, int height) {
+        return width >= MIN_CUSTOM_RESOLUTION && width <= MAX_CUSTOM_RESOLUTION &&
+                height >= MIN_CUSTOM_RESOLUTION && height <= MAX_CUSTOM_RESOLUTION;
+    }
+
+    public static boolean isValidResolutionString(String resStr) {
+        if (resStr == null) {
+            return false;
+        }
+        String[] parts = resStr.split("x");
+        if (parts.length != 2) {
+            return false;
+        }
+        try {
+            int width = Integer.parseInt(parts[0]);
+            int height = Integer.parseInt(parts[1]);
+            return isValidCustomResolution(width, height);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    static String resolveResolutionString(SharedPreferences prefs) {
+        String resStr = prefs.getString(RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION);
+        if (RES_CUSTOM.equals(resStr)) {
+            String customRes = prefs.getString(CUSTOM_RESOLUTION_PREF_STRING, null);
+            return isValidResolutionString(customRes) ? customRes : DEFAULT_RESOLUTION;
+        }
+
+        // Convert legacy resolution strings to the new style
+        if (resStr == null || !resStr.contains("x")) {
+            resStr = convertFromLegacyResolutionString(resStr != null ? resStr : "");
+            prefs.edit().putString(RESOLUTION_PREF_STRING, resStr).apply();
+        }
+
+        return isValidResolutionString(resStr) ? resStr : DEFAULT_RESOLUTION;
+    }
+
     private static int getWidthFromResolutionString(String resString) {
         return Integer.parseInt(resString.split("x")[0]);
     }
@@ -282,6 +325,9 @@ public class PreferenceConfiguration {
     }
 
     public static int getDefaultBitrate(String resString, String fpsString) {
+        if (!isValidResolutionString(resString)) {
+            resString = DEFAULT_RESOLUTION;
+        }
         int width = getWidthFromResolutionString(resString);
         int height = getHeightFromResolutionString(resString);
         int fps = Integer.parseInt(fpsString);
@@ -367,7 +413,7 @@ public class PreferenceConfiguration {
     public static int getDefaultBitrate(Context context) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         return getDefaultBitrate(
-                prefs.getString(RESOLUTION_PREF_STRING, DEFAULT_RESOLUTION),
+                resolveResolutionString(prefs),
                 prefs.getString(FPS_PREF_STRING, DEFAULT_FPS));
     }
 
@@ -447,6 +493,7 @@ public class PreferenceConfiguration {
                 .remove(BITRATE_PREF_OLD_STRING)
                 .remove(LEGACY_RES_FPS_PREF_STRING)
                 .remove(RESOLUTION_PREF_STRING)
+                .remove(CUSTOM_RESOLUTION_PREF_STRING)
                 .remove(FPS_PREF_STRING)
                 .remove(VIDEO_FORMAT_PREF_STRING)
                 .remove(ENABLE_HDR_PREF_STRING)
@@ -539,13 +586,7 @@ public class PreferenceConfiguration {
         }
         else {
             // Use the new preference location
-            String resStr = prefs.getString(RESOLUTION_PREF_STRING, PreferenceConfiguration.DEFAULT_RESOLUTION);
-
-            // Convert legacy resolution strings to the new style
-            if (!resStr.contains("x")) {
-                resStr = PreferenceConfiguration.convertFromLegacyResolutionString(resStr);
-                prefs.edit().putString(RESOLUTION_PREF_STRING, resStr).apply();
-            }
+            String resStr = resolveResolutionString(prefs);
 
             config.width = PreferenceConfiguration.getWidthFromResolutionString(resStr);
             config.height = PreferenceConfiguration.getHeightFromResolutionString(resStr);

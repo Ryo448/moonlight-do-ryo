@@ -1,0 +1,9 @@
+<resources>
+    <string name="stream_keyboard_shortcuts">Keyboard shortcuts</string>
+    <string name="stream_keyboard_select_all">Select all</string>
+    <string name="stream_keyboard_copy">Copy</string>
+    <string name="stream_keyboard_paste">Paste</string>
+    <string name="stream_keyboard_cut">Cut</string>
+    <string name="stream_keyboard_special">Special keys</string>
+    <string name="stream_keyboard_release_key">Release %1$s</string>
+</resources>

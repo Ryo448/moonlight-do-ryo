@@ -172,6 +172,12 @@
     <string name="title_checkbox_stretch_video">Esticar vídeo para tela cheia</string>
     <string name="resolution_prefix_native">Nativa</string>
     <string name="resolution_prefix_native_fullscreen">Nativa Tela Cheia</string>
+    <string name="resolution_custom">Personalizada</string>
+    <string name="title_custom_resolution_dialog">Resolução personalizada</string>
+    <string name="custom_resolution_width">Largura</string>
+    <string name="custom_resolution_height">Altura</string>
+    <string name="custom_resolution_hint">Informe a largura e a altura em pixels (ex.: 1920 × 1080).</string>
+    <string name="custom_resolution_invalid_range">Informe um valor entre %1$d e %2$d</string>
     <string name="category_audio_settings">Configurações de Áudio</string>
     <string name="title_audio_config_list">Configurações de som Surround</string>
     <string name="summary_audio_config_list">Habilita o som Surround 5.1 ou 7.1 para sistemas de home theater</string>

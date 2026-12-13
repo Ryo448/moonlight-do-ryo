@@ -30,6 +30,7 @@ import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.GameGestures;
+import com.limelight.ui.StreamKeyboardMenu;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.ServerHelper;
@@ -117,6 +118,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private ControllerHandler controllerHandler;
     private KeyboardTranslator keyboardTranslator;
     private VirtualController virtualController;
+    private StreamKeyboardMenu streamKeyboardMenu;
 
     private PreferenceConfiguration prefConfig;
     private SharedPreferences tombstonePrefs;
@@ -137,6 +139,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private InputCaptureProvider inputCaptureProvider;
     private int modifierFlags = 0;
+    private volatile int latchedModifiers;
+    private int sharedPhysicalModifiers;
     private boolean grabbedInput = true;
     private boolean cursorVisible = false;
     private boolean waitingForAllModifiersUp = false;
@@ -550,6 +554,28 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         // The connection will be started when the surface gets created
+        streamKeyboardMenu = new StreamKeyboardMenu(this, new StreamKeyboardMenu.Listener() {
+            @Override
+            public void onShortcut(int keyCode) {
+                sendControlShortcut(keyCode);
+            }
+
+            @Override
+            public void onEscape() {
+                if (connected) {
+                    pressMenuKey(KeyEvent.KEYCODE_ESCAPE, getModifierState());
+                }
+            }
+
+            @Override
+            public void onModifier(StreamKeyboardMenu.Modifier modifier) {
+                toggleMenuModifier(modifier);
+            }
+        });
+        streamKeyboardMenu.setVisibility(View.GONE);
+        streamKeyboardMenu.setTranslationZ(getResources().getDisplayMetrics().density);
+        ((FrameLayout) streamView.getParent()).addView(streamKeyboardMenu, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         streamView.getHolder().addCallback(this);
     }
 
@@ -608,6 +634,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (isInPictureInPictureMode()) {
                 isHidingOverlays = true;
+                hideStreamKeyboardMenu();
 
                 if (virtualController != null) {
                     virtualController.hide();
@@ -624,6 +651,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
             else {
                 isHidingOverlays = false;
+                if (connected && streamKeyboardMenu != null) {
+                    streamKeyboardMenu.setVisibility(View.VISIBLE);
+                }
 
                 // Restore overlays to previous state when leaving PiP
 
@@ -1072,6 +1102,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     @Override
+    public void onBackPressed() {
+        if (streamKeyboardMenu == null || !streamKeyboardMenu.closeMenus()) {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
     protected void onPause() {
         if (isFinishing()) {
             // Stop any further input device notifications before we lose focus (and pointer capture)
@@ -1171,6 +1208,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         else {
             inputCaptureProvider.disableCapture();
+            releaseMenuModifiers();
         }
 
         // Grab/ungrab system keyboard shortcuts
@@ -1315,7 +1353,90 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private byte getModifierState() {
-        return (byte) modifierFlags;
+        return (byte) (modifierFlags | latchedModifiers);
+    }
+
+    private synchronized void toggleMenuModifier(StreamKeyboardMenu.Modifier modifier) {
+        if (!connected) {
+            return;
+        }
+        setMenuModifier(modifier, (latchedModifiers & modifier.mask) == 0);
+        streamKeyboardMenu.setHeldModifiers(latchedModifiers);
+    }
+
+    private void setMenuModifier(StreamKeyboardMenu.Modifier modifier, boolean held) {
+        if (held) {
+            latchedModifiers |= modifier.mask;
+        }
+        else {
+            latchedModifiers &= ~modifier.mask;
+        }
+        if ((sharedPhysicalModifiers & modifier.mask) == 0) {
+            sendMenuKey(modifier.keyCode, held, getModifierState());
+        }
+    }
+
+    private synchronized void releaseMenuModifiers() {
+        if (latchedModifiers != 0) {
+            for (StreamKeyboardMenu.Modifier modifier : StreamKeyboardMenu.Modifier.values()) {
+                if ((latchedModifiers & modifier.mask) != 0) {
+                    setMenuModifier(modifier, false);
+                }
+            }
+            streamKeyboardMenu.setHeldModifiers(0);
+        }
+    }
+
+    private void hideStreamKeyboardMenu() {
+        releaseMenuModifiers();
+        if (streamKeyboardMenu != null) {
+            streamKeyboardMenu.closeMenus();
+            streamKeyboardMenu.setVisibility(View.GONE);
+        }
+    }
+
+    private synchronized void sendControlShortcut(int keyCode) {
+        if (!connected) {
+            return;
+        }
+        byte previousModifiers = getModifierState();
+        byte shortcutModifiers = (byte) (previousModifiers | KeyboardPacket.MODIFIER_CTRL);
+        boolean pressControl = previousModifiers != shortcutModifiers;
+        if (pressControl) {
+            sendMenuKey(KeyEvent.KEYCODE_CTRL_LEFT, true, shortcutModifiers);
+        }
+        pressMenuKey(keyCode, shortcutModifiers);
+        if (pressControl) {
+            sendMenuKey(KeyEvent.KEYCODE_CTRL_LEFT, false, previousModifiers);
+        }
+    }
+
+    private void pressMenuKey(int keyCode, byte modifiers) {
+        sendMenuKey(keyCode, true, modifiers);
+        sendMenuKey(keyCode, false, modifiers);
+    }
+
+    private void sendMenuKey(int keyCode, boolean down, byte modifiers) {
+        short translated = keyboardTranslator.translate(keyCode, KeyCharacterMap.VIRTUAL_KEYBOARD);
+        if (translated != 0) {
+            conn.sendKeyboardInput(translated, down ? KeyboardPacket.KEY_DOWN : KeyboardPacket.KEY_UP,
+                    modifiers, (byte) 0);
+        }
+    }
+
+    private synchronized void sendKeyboardEvent(int keyCode, short translated, boolean down,
+                                                byte modifiers, byte flags) {
+        int sharedMask = StreamKeyboardMenu.Modifier.maskForKey(keyCode);
+        if (down) {
+            sharedPhysicalModifiers |= sharedMask;
+        }
+        else {
+            sharedPhysicalModifiers &= ~sharedMask;
+        }
+        if ((latchedModifiers & sharedMask) == 0) {
+            conn.sendKeyboardInput(translated, down ? KeyboardPacket.KEY_DOWN : KeyboardPacket.KEY_UP,
+                    modifiers, flags);
+        }
     }
 
     private int getSoftKeyboardCharacter(KeyEvent event) {
@@ -1409,7 +1530,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return true;
             }
 
-            conn.sendKeyboardInput(translated, KeyboardPacket.KEY_DOWN, getModifierState(event),
+            sendKeyboardEvent(event.getKeyCode(), translated, true, getModifierState(event),
                     keyboardTranslator.hasNormalizedMapping(event.getKeyCode(), event.getDeviceId()) ? 0 : MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);
         }
 
@@ -1477,7 +1598,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return (unicodeChar & KeyCharacterMap.COMBINING_ACCENT) == 0 && (unicodeChar & KeyCharacterMap.COMBINING_ACCENT_MASK) != 0;
             }
 
-            conn.sendKeyboardInput(translated, KeyboardPacket.KEY_UP, getModifierState(event),
+            sendKeyboardEvent(event.getKeyCode(), translated, false, getModifierState(event),
                     keyboardTranslator.hasNormalizedMapping(event.getKeyCode(), event.getDeviceId()) ? 0 : MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);
         }
 
@@ -1511,6 +1632,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return false;
         }
 
+        // The Android IME can commit letters without emitting key events. With a
+        // menu modifier held, send mappable text as keys so the host can apply it.
+        if (latchedModifiers != 0) {
+            KeyEvent[] events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray());
+            if (events != null) {
+                for (KeyEvent event : events) {
+                    int keyCode = event.getKeyCode();
+                    if ((getModifierState() & StreamKeyboardMenu.Modifier.maskForKey(keyCode)) == 0) {
+                        sendMenuKey(keyCode, event.getAction() == KeyEvent.ACTION_DOWN, getModifierState(event));
+                    }
+                }
+                return true;
+            }
+        }
         conn.sendUtf8Text(text);
         return true;
     }
@@ -2332,6 +2467,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void stopConnection() {
+        hideStreamKeyboardMenu();
         if (connecting || connected) {
             connecting = connected = false;
             updatePipAutoEnter();
@@ -2519,6 +2655,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 connected = true;
                 connecting = false;
+                if (!isHidingOverlays) {
+                    streamKeyboardMenu.setVisibility(View.VISIBLE);
+                }
                 updatePipAutoEnter();
 
                 // Hide the mouse cursor now after a short delay.
@@ -2736,12 +2875,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return;
             }
 
-            if (buttonDown) {
-                conn.sendKeyboardInput(keyMap, KeyboardPacket.KEY_DOWN, getModifierState(), (byte)0);
-            }
-            else {
-                conn.sendKeyboardInput(keyMap, KeyboardPacket.KEY_UP, getModifierState(), (byte)0);
-            }
+            sendKeyboardEvent(keyCode, keyMap, buttonDown, getModifierState(), (byte) 0);
         }
     }
 
