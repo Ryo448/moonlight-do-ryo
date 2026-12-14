@@ -2,7 +2,9 @@ package com.limelight.binding.input.touch;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.input.MouseButtonPacket;
@@ -18,14 +20,14 @@ public class RelativeTouchContext implements TouchContext {
     private int twoFingerStartY = 0;
     private long originalTouchTime = 0;
     private long lastMoveTime = 0;
-    private long lastSingleTapUpTime = 0;
-    private int lastSingleTapX = 0;
-    private int lastSingleTapY = 0;
+    private long lastTapUpTime = -1;
     private boolean cancelled;
     private boolean confirmedMove;
     private boolean confirmedDrag;
+    private boolean singleTapPending;
+    private boolean waitingForTapDrag;
+    private boolean followsCommittedTap;
     private boolean confirmedScroll;
-    private boolean movedDuringDrag;
     private boolean leftButtonUpPending;
     private double distanceMoved;
     private double twoFingerDistanceMoved;
@@ -49,21 +51,17 @@ public class RelativeTouchContext implements TouchContext {
     private final int tapDistanceThreshold;
     private final int twoFingerTapMovementThreshold;
     private final int twoFingerTapDistanceThreshold;
-    private final int doubleTapDragRadius;
+    private final int tapDragSlop;
 
-    private final Runnable dragTimerRunnable = new Runnable() {
-        @Override
-        public void run() {
-            // Do not engage drag if cancelled, already moving, scrolling, multi-finger, or not primary finger
-            if (cancelled || confirmedMove || confirmedScroll || pointerCount > 1 || actionIndex != 0) {
-                return;
+    private final Runnable singleTapRunnable = this::sendPendingSingleTap;
+    private final Runnable dragHoldRunnable = () -> {
+        if (!cancelled && !confirmedMove && pointerCount == 1) {
+            if (waitingForTapDrag) {
+                // Sending the first tap would turn this press into a remote double-click.
+                waitingForTapDrag = false;
+                clearPendingSingleTap();
             }
-
-            // We haven't been cancelled before the timer expired so begin dragging
-            confirmedDrag = true;
-            movedDuringDrag = false;
-            syncLocalCursorPositionToHost();
-            conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_LEFT);
+            startDrag();
         }
     };
 
@@ -104,8 +102,11 @@ public class RelativeTouchContext implements TouchContext {
 
     private static final int TAP_TIME_THRESHOLD = 250;
     private static final int TWO_FINGER_TAP_TIME_THRESHOLD = 350;
-    private static final int DOUBLE_TAP_DRAG_WINDOW_MS = 300;
-    private static final int DRAG_TIME_THRESHOLD = 650;
+    private static final int TAP_SEQUENCE_INTERVAL_MS = 300;
+    private static final int SINGLE_TAP_DELAY_MS = 150;
+    private static final int LEFT_CLICK_DURATION_MS = 20;
+    private static final int TAP_DRAG_HOLD_TIME_MS = TAP_TIME_THRESHOLD;
+    private static final int LONG_PRESS_DRAG_TIME_MS = 650;
 
     private static final int SCROLL_SPEED_FACTOR = 5;
 
@@ -139,12 +140,12 @@ public class RelativeTouchContext implements TouchContext {
         this.localCursorView = localCursorView;
         this.handler = new Handler(Looper.getMainLooper());
 
+        this.tapDragSlop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
         this.density = Math.max(0.75f, view.getResources().getDisplayMetrics().density);
         this.tapMovementThreshold = Math.max(20, Math.round(12 * density));
         this.tapDistanceThreshold = Math.max(25, Math.round(16 * density));
         this.twoFingerTapMovementThreshold = Math.max(30, Math.round(18 * density));
         this.twoFingerTapDistanceThreshold = Math.max(36, Math.round(22 * density));
-        this.doubleTapDragRadius = Math.max(120, Math.round(72 * density));
     }
 
     public void setLocalCursorEnabled(boolean enabled)
@@ -253,28 +254,25 @@ public class RelativeTouchContext implements TouchContext {
         if (isNewFinger) {
             maxPointerCountInGesture = pointerCount;
             originalTouchTime = eventTime;
-            cancelled = confirmedDrag = confirmedMove = confirmedScroll = movedDuringDrag = false;
+            cancelled = confirmedDrag = confirmedMove = confirmedScroll = false;
             distanceMoved = 0;
             twoFingerStartX = eventX;
             twoFingerStartY = eventY;
             twoFingerDistanceMoved = 0.0;
 
             if (actionIndex == 0 && pointerCount == 1) {
-                boolean isDoubleTapDrag = lastSingleTapUpTime > 0 &&
-                        (eventTime - lastSingleTapUpTime) <= DOUBLE_TAP_DRAG_WINDOW_MS &&
-                        Math.hypot(eventX - lastSingleTapX, eventY - lastSingleTapY) <= doubleTapDragRadius;
-                lastSingleTapUpTime = 0;
-
-                if (isDoubleTapDrag) {
-                    // Complete any pending left click release before pressing down again so
-                    // double-clicks preserve clean DOWN -> UP -> DOWN boundaries while drag starts immediately.
-                    flushPendingLeftButtonUp();
-                    cancelDragTimer();
-                    confirmedDrag = true;
-                    syncLocalCursorPositionToHost();
-                    conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_LEFT);
+                long sinceTapUp = eventTime - lastTapUpTime;
+                boolean followsTap = lastTapUpTime >= 0 && sinceTapUp <= TAP_SEQUENCE_INTERVAL_MS;
+                lastTapUpTime = -1;
+                // A committed click must be followed by a regular long press to start a drag.
+                waitingForTapDrag = followsTap && singleTapPending && sinceTapUp < SINGLE_TAP_DELAY_MS;
+                followsCommittedTap = followsTap && !waitingForTapDrag;
+                if (waitingForTapDrag) {
+                    handler.removeCallbacks(singleTapRunnable);
+                    handler.postDelayed(dragHoldRunnable, TAP_DRAG_HOLD_TIME_MS);
                 } else {
-                    startDragTimer();
+                    sendPendingSingleTap();
+                    handler.postDelayed(dragHoldRunnable, LONG_PRESS_DRAG_TIME_MS);
                 }
             }
         }
@@ -289,9 +287,6 @@ public class RelativeTouchContext implements TouchContext {
             return;
         }
 
-        // Cancel the drag timer
-        cancelDragTimer();
-
         // Since Game transitions secondary finger 1 to actionIndex 0 whenever finger 0 lifts
         // first, actionIndex 0 always sees the final finger lift (pointerCount == 1) regardless of
         // which finger was lifted first.
@@ -299,21 +294,22 @@ public class RelativeTouchContext implements TouchContext {
             return;
         }
 
+        boolean wasWaitingForTapDrag = waitingForTapDrag;
+        cancelDragHold();
         if (confirmedDrag) {
-            long heldDuration = eventTime - originalTouchTime;
-            confirmedDrag = false;
-            if (!movedDuringDrag && heldDuration <= TAP_TIME_THRESHOLD) {
-                // Treat quick double-tap without movement as a clean double-click and allow triple-click
-                lastSingleTapUpTime = eventTime;
-                lastSingleTapX = eventX;
-                lastSingleTapY = eventY;
-                if (heldDuration < 50) {
-                    scheduleButtonUp(MouseButtonPacket.BUTTON_LEFT, 50);
-                } else {
-                    conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
-                }
-            } else {
-                conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
+            releaseDrag();
+            // The rest of a multi-finger drag must not become a two-finger click.
+            if (maxPointerCountInGesture > 1) {
+                confirmedMove = true;
+            }
+            return;
+        }
+
+        long timeDelta = eventTime - originalTouchTime;
+        if (wasWaitingForTapDrag) {
+            sendPendingSingleTap();
+            if (timeDelta <= TAP_TIME_THRESHOLD && isWithinBounds(eventX, eventY, tapDragSlop)) {
+                sendLeftClick();
             }
             return;
         }
@@ -329,7 +325,6 @@ public class RelativeTouchContext implements TouchContext {
             return;
         }
 
-        long timeDelta = eventTime - originalTouchTime;
         if (maxPointerCountInGesture == 2) {
             if (timeDelta <= TWO_FINGER_TAP_TIME_THRESHOLD &&
                     isWithinBounds(eventX, eventY, twoFingerTapMovementThreshold)) {
@@ -340,29 +335,58 @@ public class RelativeTouchContext implements TouchContext {
         } else if (maxPointerCountInGesture == 1) {
             if (timeDelta <= TAP_TIME_THRESHOLD &&
                     isWithinBounds(eventX, eventY, tapMovementThreshold)) {
-                flushPendingLeftButtonUp();
-                syncLocalCursorPositionToHost();
-                conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_LEFT);
-                scheduleButtonUp(MouseButtonPacket.BUTTON_LEFT, 100);
-                lastSingleTapUpTime = eventTime;
-                lastSingleTapX = eventX;
-                lastSingleTapY = eventY;
+                if (followsCommittedTap) {
+                    sendLeftClick();
+                } else {
+                    lastTapUpTime = eventTime;
+                    singleTapPending = true;
+                    handler.postDelayed(singleTapRunnable, SINGLE_TAP_DELAY_MS);
+                }
             }
         }
     }
 
-    private void startDragTimer() {
-        cancelDragTimer();
-        handler.postDelayed(dragTimerRunnable, DRAG_TIME_THRESHOLD);
+    private void sendLeftClick() {
+        flushPendingLeftButtonUp();
+        syncLocalCursorPositionToHost();
+        conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_LEFT);
+        scheduleButtonUp(MouseButtonPacket.BUTTON_LEFT, LEFT_CLICK_DURATION_MS);
     }
 
-    private void cancelDragTimer() {
-        handler.removeCallbacks(dragTimerRunnable);
+    private void sendPendingSingleTap() {
+        if (singleTapPending) {
+            clearPendingSingleTap();
+            sendLeftClick();
+        }
+    }
+
+    private void clearPendingSingleTap() {
+        singleTapPending = false;
+        handler.removeCallbacks(singleTapRunnable);
+    }
+
+    private void cancelDragHold() {
+        waitingForTapDrag = false;
+        handler.removeCallbacks(dragHoldRunnable);
+    }
+
+    private void startDrag() {
+        flushPendingLeftButtonUp();
+        confirmedDrag = true;
+        syncLocalCursorPositionToHost();
+        conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_LEFT);
+        targetView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    private void releaseDrag() {
+        if (confirmedDrag) {
+            confirmedDrag = false;
+            conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
+        }
     }
 
     private void checkForConfirmedMove(int eventX, int eventY) {
-        // If we've already confirmed something, get out now
-        if (confirmedMove || confirmedDrag) {
+        if (confirmedMove) {
             return;
         }
 
@@ -373,18 +397,10 @@ public class RelativeTouchContext implements TouchContext {
                 ? twoFingerTapDistanceThreshold
                 : tapDistanceThreshold;
 
-        // If it leaves the tap bounds before the drag time expires, it's a move.
-        if (!isWithinBounds(eventX, eventY, moveBounds)) {
-            confirmedMove = true;
-            cancelDragTimer();
-            return;
-        }
-
-        // Check if we've exceeded the maximum distance moved
         distanceMoved += Math.hypot(eventX - lastTouchX, eventY - lastTouchY);
-        if (distanceMoved >= distThreshold) {
+        if (!isWithinBounds(eventX, eventY, moveBounds) || distanceMoved >= distThreshold) {
             confirmedMove = true;
-            cancelDragTimer();
+            cancelDragHold();
         }
     }
 
@@ -408,6 +424,19 @@ public class RelativeTouchContext implements TouchContext {
     {
         if (cancelled) {
             return true;
+        }
+
+        if (waitingForTapDrag) {
+            if (isWithinBounds(eventX, eventY, tapDragSlop)) {
+                lastTouchX = eventX;
+                lastTouchY = eventY;
+                lastMoveTime = eventTime;
+                return true;
+            }
+
+            cancelDragHold();
+            sendPendingSingleTap();
+            confirmedMove = true;
         }
 
         if (eventX != lastTouchX || eventY != lastTouchY)
@@ -441,6 +470,10 @@ public class RelativeTouchContext implements TouchContext {
                     lastMoveTime = eventTime;
                     return true;
                 } else {
+                    if (!confirmedDrag) {
+                        flushPendingLeftButtonUp();
+                    }
+
                     double gain = computeAccelerationGain(rawDx, rawDy, eventTime);
 
                     if (localCursorEnabled && localCursorView != null) {
@@ -450,9 +483,6 @@ public class RelativeTouchContext implements TouchContext {
                             double normDx = (rawDx * gain) / viewW;
                             double normDy = (rawDy * gain) / viewH;
                             localCursorView.moveNormalizedBy(normDx, normDy);
-                            if (confirmedDrag) {
-                                movedDuringDrag = true;
-                            }
                             syncLocalCursorPositionToHost();
                         }
                     } else if (prefConfig.absoluteMouseMode) {
@@ -467,9 +497,6 @@ public class RelativeTouchContext implements TouchContext {
                         accumY -= sendDy;
 
                         if (sendDx != 0 || sendDy != 0) {
-                            if (confirmedDrag) {
-                                movedDuringDrag = true;
-                            }
                             short refW = (short) Math.max(1, Math.min(Short.MAX_VALUE, targetView.getWidth()));
                             short refH = (short) Math.max(1, Math.min(Short.MAX_VALUE, targetView.getHeight()));
                             conn.sendMouseMoveAsMousePosition(
@@ -496,9 +523,6 @@ public class RelativeTouchContext implements TouchContext {
                         accumY -= sendDy;
 
                         if (sendDx != 0 || sendDy != 0) {
-                            if (confirmedDrag) {
-                                movedDuringDrag = true;
-                            }
                             conn.sendMouseMove(clampShort(sendDx), clampShort(sendDy));
                             if (localCursorView != null) {
                                 localCursorView.moveNormalizedBy(sendDx / hostW, sendDy / hostH);
@@ -520,20 +544,16 @@ public class RelativeTouchContext implements TouchContext {
     public void cancelTouch() {
         cancelled = true;
         confirmedScroll = false;
-        lastSingleTapUpTime = 0;
         smoothedSpeedDpPerMs = 0.0;
         accumX = 0.0;
         accumY = 0.0;
         scrollAccumY = 0.0;
 
-        // Cancel the drag timer
-        cancelDragTimer();
-
-        // If it was a confirmed drag, raise the left button now
-        if (confirmedDrag) {
-            confirmedDrag = false;
-            conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
-        }
+        cancelDragHold();
+        lastTapUpTime = -1;
+        clearPendingSingleTap();
+        flushPendingLeftButtonUp();
+        releaseDrag();
     }
 
     @Override
@@ -558,8 +578,10 @@ public class RelativeTouchContext implements TouchContext {
             confirmedScroll = false;
             scrollAccumY = 0.0;
         } else if (pointerCount > 1) {
-            cancelDragTimer();
-            lastSingleTapUpTime = 0;
+            cancelDragHold();
+            lastTapUpTime = -1;
+            sendPendingSingleTap();
+            flushPendingLeftButtonUp();
         }
     }
 }
