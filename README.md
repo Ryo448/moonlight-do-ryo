@@ -38,10 +38,10 @@ Com um host compatível, o Velvet pode desenhar o cursor localmente no Android e
 
 ## Compilação local
 
-Instale o Android Studio, o Android SDK 34 e o NDK `27.0.12077973` pelo SDK Manager. Clone a branch `keyboard` com os submódulos.
+Instale o Android Studio, o Android SDK 34 e o NDK `27.0.12077973` pelo SDK Manager. Clone o repositório com os submódulos.
 
 ```bash
-git clone --branch keyboard --recurse-submodules https://github.com/Ryo448/moonlight-do-ryo.git
+git clone --recurse-submodules https://github.com/Ryo448/moonlight-do-ryo.git
 cd moonlight-do-ryo
 ```
 
