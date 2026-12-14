@@ -36,6 +36,8 @@ public final class StreamZoomController {
     private TransformListener transformListener;
 
     private float scale = 1.0f;
+    private float baseScale = 1.0f;
+    private float activeWidthFraction = 1.0f;
     private float tx = 0.0f;
     private float ty = 0.0f;
     private float lastPanX;
@@ -278,6 +280,17 @@ public final class StreamZoomController {
         return (float) Math.hypot(event.getX(1) - event.getX(0), event.getY(1) - event.getY(0));
     }
 
+    public void setBaseCrop(float nextBaseScale, float nextActiveWidthFraction) {
+        float clampedBase = Math.max(1.0f, nextBaseScale);
+        float clampedFraction = clamp(nextActiveWidthFraction, 0.25f, 1.0f);
+        if (Math.abs(baseScale - clampedBase) > 0.0005f ||
+                Math.abs(activeWidthFraction - clampedFraction) > 0.0005f) {
+            baseScale = clampedBase;
+            activeWidthFraction = clampedFraction;
+            clampAndApply();
+        }
+    }
+
     public void centerOnNormalizedPoint(float normX, float normY) {
         int pw = viewport.getWidth();
         int ph = viewport.getHeight();
@@ -288,8 +301,9 @@ public final class StreamZoomController {
         }
         float pivotX = target.getPivotX();
         float pivotY = target.getPivotY();
-        tx = pw * 0.5f - target.getLeft() - pivotX - (normX * vw - pivotX) * scale;
-        ty = ph * 0.5f - target.getTop() - pivotY - (normY * vh - pivotY) * scale;
+        float effScale = scale * baseScale;
+        tx = pw * 0.5f - target.getLeft() - pivotX - (normX * vw - pivotX) * effScale;
+        ty = ph * 0.5f - target.getTop() - pivotY - (normY * vh - pivotY) * effScale;
         clampAndApply();
     }
 
@@ -302,8 +316,9 @@ public final class StreamZoomController {
         if (pw > 0 && ph > 0 && vw > 0 && vh > 0 && scale > 1.0005f) {
             float pivotX = target.getPivotX();
             float pivotY = target.getPivotY();
-            tx = pw * 0.5f - target.getLeft() - pivotX - (normX * vw - pivotX) * scale;
-            ty = ph * 0.5f - target.getTop() - pivotY - (normY * vh - pivotY) * scale;
+            float effScale = scale * baseScale;
+            tx = pw * 0.5f - target.getLeft() - pivotX - (normX * vw - pivotX) * effScale;
+            ty = ph * 0.5f - target.getTop() - pivotY - (normY * vh - pivotY) * effScale;
         }
         clampAndApply();
     }
@@ -347,8 +362,9 @@ public final class StreamZoomController {
         int vh = target.getHeight();
 
         if (pw <= 0 || ph <= 0 || vw <= 0 || vh <= 0) {
-            target.setScaleX(scale);
-            target.setScaleY(scale);
+            float effScale = scale * baseScale;
+            target.setScaleX(effScale);
+            target.setScaleY(effScale);
             target.setTranslationX(0f);
             target.setTranslationY(0f);
             target.setClipBounds(null);
@@ -360,34 +376,47 @@ public final class StreamZoomController {
             scale = 1.0f;
             tx = 0.0f;
             ty = 0.0f;
-            target.setScaleX(1.0f);
-            target.setScaleY(1.0f);
-            target.setTranslationX(0.0f);
-            target.setTranslationY(0.0f);
-            target.setClipBounds(null);
+            if (baseScale <= 1.0005f) {
+                target.setScaleX(1.0f);
+                target.setScaleY(1.0f);
+                target.setTranslationX(0.0f);
+                target.setTranslationY(0.0f);
+                target.setClipBounds(null);
+            } else {
+                target.setScaleX(baseScale);
+                target.setScaleY(baseScale);
+                target.setTranslationX(0.0f);
+                target.setTranslationY(0.0f);
+                applyClipBounds(pw, ph, vw, vh, baseScale, 0.0f, 0.0f);
+            }
             notifyTransformChanged();
             return;
         }
 
-        float maxTx = Math.max(0.0f, (vw * scale - pw) * 0.5f);
-        float maxTy = Math.max(0.0f, (vh * scale - ph) * 0.5f);
+        float effScale = scale * baseScale;
+        float maxTx = Math.max(0.0f, (vw * activeWidthFraction * effScale - pw) * 0.5f);
+        float maxTy = Math.max(0.0f, (vh * effScale - ph) * 0.5f);
         tx = clamp(tx, -maxTx, maxTx);
         ty = clamp(ty, -maxTy, maxTy);
 
-        target.setScaleX(scale);
-        target.setScaleY(scale);
+        target.setScaleX(effScale);
+        target.setScaleY(effScale);
         target.setTranslationX(tx);
         target.setTranslationY(ty);
 
-        float centerX = target.getLeft() + vw * 0.5f + tx;
-        float centerY = target.getTop() + vh * 0.5f + ty;
-        int left = clampInt((int) Math.floor((0.0f - centerX) / scale + vw * 0.5f), 0, vw);
-        int top = clampInt((int) Math.floor((0.0f - centerY) / scale + vh * 0.5f), 0, vh);
-        int right = clampInt((int) Math.ceil((pw - centerX) / scale + vw * 0.5f), 0, vw);
-        int bottom = clampInt((int) Math.ceil((ph - centerY) / scale + vh * 0.5f), 0, vh);
+        applyClipBounds(pw, ph, vw, vh, effScale, tx, ty);
+        notifyTransformChanged();
+    }
+
+    private void applyClipBounds(int pw, int ph, int vw, int vh, float effScale, float transX, float transY) {
+        float centerX = target.getLeft() + vw * 0.5f + transX;
+        float centerY = target.getTop() + vh * 0.5f + transY;
+        int left = clampInt((int) Math.floor((0.0f - centerX) / effScale + vw * 0.5f), 0, vw);
+        int top = clampInt((int) Math.floor((0.0f - centerY) / effScale + vh * 0.5f), 0, vh);
+        int right = clampInt((int) Math.ceil((pw - centerX) / effScale + vw * 0.5f), 0, vw);
+        int bottom = clampInt((int) Math.ceil((ph - centerY) / effScale + vh * 0.5f), 0, vh);
         clipRect.set(left, top, right, bottom);
         target.setClipBounds(clipRect);
-        notifyTransformChanged();
     }
 
     private void notifyTransformChanged() {

@@ -130,6 +130,7 @@ public class MoonBridge {
     public static final int LI_FF_CONTROLLER_TOUCH_EVENTS = 0x02;
     public static final int LI_FF_VELVET_LOCAL_CURSOR     = 0x00010000;
     public static final int LI_FF_VELVET_MULTI_TOUCH      = 0x00020000;
+    public static final int LI_FF_VELVET_CLIPBOARD_SYNC   = 0x00040000;
 
     public static final byte LI_TOUCH_FRAME_KIND_MOVE       = 0x01;
     public static final byte LI_TOUCH_FRAME_KIND_TRANSITION = 0x02;
@@ -356,6 +357,13 @@ public class MoonBridge {
         }
     }
 
+    public static void bridgeClSetClipboardText(byte[] utf8Bytes, int flags) {
+        if (connectionListener != null && utf8Bytes != null && utf8Bytes.length > 0) {
+            String text = new String(utf8Bytes, StandardCharsets.UTF_8);
+            connectionListener.setClipboardText(text, (flags & 0x01) != 0);
+        }
+    }
+
     public static void setupBridge(VideoDecoderRenderer videoRenderer, AudioRenderer audioRenderer, NvConnectionListener connectionListener) {
         MoonBridge.videoRenderer = videoRenderer;
         MoonBridge.audioRenderer = audioRenderer;
@@ -458,6 +466,8 @@ public class MoonBridge {
     public static native int getHostFeatureFlags();
 
     public static native int sendLocalCursorMode(boolean enabled);
+
+    public static native int sendClipboardSyncMode(boolean enabled);
 
     public static native void init();
 }

@@ -19,6 +19,10 @@ public class StreamView extends SurfaceView {
         this.desiredAspectRatio = aspectRatio;
     }
 
+    public double getDesiredAspectRatio() {
+        return desiredAspectRatio;
+    }
+
     public void setInputCallbacks(InputCallbacks callbacks) {
         this.inputCallbacks = callbacks;
     }
@@ -123,10 +127,10 @@ public class StreamView extends SurfaceView {
         int measuredHeight, measuredWidth;
         if (widthSize > heightSize * desiredAspectRatio) {
             measuredHeight = heightSize;
-            measuredWidth = (int)(measuredHeight * desiredAspectRatio);
+            measuredWidth = Math.max(1, (int) Math.round(measuredHeight * desiredAspectRatio));
         } else {
             measuredWidth = widthSize;
-            measuredHeight = (int)(measuredWidth / desiredAspectRatio);
+            measuredHeight = Math.max(1, (int) Math.round(measuredWidth / desiredAspectRatio));
         }
 
         setMeasuredDimension(measuredWidth, measuredHeight);

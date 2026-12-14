@@ -99,6 +99,24 @@ public class PreferenceConfiguration {
         }
     }
 
+    public enum ScreenOrientation {
+        LANDSCAPE("landscape"),
+        PORTRAIT("portrait");
+
+        public final String prefValue;
+
+        ScreenOrientation(String prefValue) {
+            this.prefValue = prefValue;
+        }
+
+        public static ScreenOrientation fromPrefValue(String value) {
+            if ("portrait".equals(value)) {
+                return PORTRAIT;
+            }
+            return LANDSCAPE;
+        }
+    }
+
     private static final String LEGACY_RES_FPS_PREF_STRING = "list_resolution_fps";
     private static final String LEGACY_ENABLE_51_SURROUND_PREF_STRING = "checkbox_51_surround";
 
@@ -147,6 +165,10 @@ public class PreferenceConfiguration {
     public static final String KEYBOARD_INPUT_MODE_PREF_STRING = "velvet_keyboard_input_mode";
     public static final String KEYBOARD_LOCK_TOUCH_PREF_STRING = "velvet_keyboard_lock_touch";
     public static final String KEYBOARD_ORIENTATION_PREF_STRING = "velvet_keyboard_orientation";
+    public static final String SCREEN_ALLOW_ZOOM_PREF_STRING = "velvet_screen_allow_zoom";
+    public static final String SCREEN_ORIENTATION_PREF_STRING = "velvet_screen_orientation";
+    public static final String SCREEN_FIT_16_9_PREF_STRING = "velvet_screen_fit_16_9";
+    public static final String SYNC_CLIPBOARD_PREF_STRING = "velvet_sync_clipboard";
     private static final String LATENCY_TOAST_PREF_STRING = "checkbox_enable_post_stream_toast";
     private static final String FRAME_PACING_PREF_STRING = "frame_pacing";
     private static final String ABSOLUTE_MOUSE_MODE_PREF_STRING = "checkbox_absolute_mouse_mode";
@@ -262,6 +284,10 @@ public class PreferenceConfiguration {
     public KeyboardInputMode keyboardInputMode;
     public boolean lockTouchWhileTyping;
     public KeyboardOrientation keyboardOrientation;
+    public boolean allowScreenZoom;
+    public ScreenOrientation screenOrientation;
+    public boolean fit16by9;
+    public boolean syncClipboard;
     public MoonBridge.AudioConfiguration audioConfiguration;
     public int framePacing;
     public boolean absoluteMouseMode;
@@ -630,6 +656,34 @@ public class PreferenceConfiguration {
                 .apply();
     }
 
+    public static void writeAllowScreenZoom(Context context, boolean allowZoom) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putBoolean(SCREEN_ALLOW_ZOOM_PREF_STRING, allowZoom)
+                .apply();
+    }
+
+    public static void writeScreenOrientation(Context context, ScreenOrientation orientation) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putString(SCREEN_ORIENTATION_PREF_STRING, orientation.prefValue)
+                .apply();
+    }
+
+    public static void writeScreenFit16by9(Context context, boolean fit16by9) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putBoolean(SCREEN_FIT_16_9_PREF_STRING, fit16by9)
+                .apply();
+    }
+
+    public static void writeSyncClipboard(Context context, boolean syncClipboard) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putBoolean(SYNC_CLIPBOARD_PREF_STRING, syncClipboard)
+                .apply();
+    }
+
     public static boolean isShieldAtvFirmwareWithBrokenHdr() {
         // This particular Shield TV firmware crashes when using HDR
         // https://www.nvidia.com/en-us/geforce/forums/notifications/comment/155192/
@@ -810,6 +864,11 @@ public class PreferenceConfiguration {
         config.lockTouchWhileTyping = prefs.getBoolean(KEYBOARD_LOCK_TOUCH_PREF_STRING, false);
         config.keyboardOrientation = KeyboardOrientation.fromPrefValue(
                 prefs.getString(KEYBOARD_ORIENTATION_PREF_STRING, KeyboardOrientation.LANDSCAPE.prefValue));
+        config.allowScreenZoom = prefs.getBoolean(SCREEN_ALLOW_ZOOM_PREF_STRING, false);
+        config.screenOrientation = ScreenOrientation.fromPrefValue(
+                prefs.getString(SCREEN_ORIENTATION_PREF_STRING, ScreenOrientation.LANDSCAPE.prefValue));
+        config.fit16by9 = prefs.getBoolean(SCREEN_FIT_16_9_PREF_STRING, false);
+        config.syncClipboard = prefs.getBoolean(SYNC_CLIPBOARD_PREF_STRING, false);
         config.enableLatencyToast = prefs.getBoolean(LATENCY_TOAST_PREF_STRING, DEFAULT_LATENCY_TOAST);
         config.absoluteMouseMode = prefs.getBoolean(ABSOLUTE_MOUSE_MODE_PREF_STRING, DEFAULT_ABSOLUTE_MOUSE_MODE);
         config.enableAudioFx = prefs.getBoolean(ENABLE_AUDIO_FX_PREF_STRING, DEFAULT_ENABLE_AUDIO_FX);

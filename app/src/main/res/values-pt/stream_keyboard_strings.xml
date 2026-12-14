@@ -47,4 +47,22 @@
     <string name="stream_kb_cd_backspace">Apagar</string>
     <string name="stream_kb_cd_enter">Enter</string>
     <string name="stream_kb_cd_toggle_button">Abrir ou fechar teclado</string>
+    <string name="stream_menu_screen">Tela</string>
+    <string name="stream_screen_settings_title">Configurações da tela</string>
+    <string name="stream_screen_allow_zoom_title">Permitir zoom na tela</string>
+    <string name="stream_screen_allow_zoom_desc">Arraste dois dedos na tela para aproximar, afastar e mover a imagem durante a transmissão.</string>
+    <string name="stream_screen_section_orientation">Orientação de tela</string>
+    <string name="stream_screen_orient_landscape">Deitado</string>
+    <string name="stream_screen_orient_portrait">Em pé</string>
+    <string name="stream_screen_summary_with_zoom">%1$s · Zoom</string>
+    <string name="stream_screen_fit_16_9_title">Remover bordas laterais (16:9)</string>
+    <string name="stream_screen_fit_16_9_desc">Amplia transmissões ultrawide no modo em pé para o monitor 16:9 do PC encostar nas duas bordas.</string>
+    <string name="stream_menu_extras">Extras</string>
+    <string name="stream_extras_settings_title">Extras</string>
+    <string name="stream_extras_clipboard_title">Sincronizar área de transferência</string>
+    <string name="stream_extras_clipboard_desc">Copia automaticamente para o celular o texto copiado no PC durante a transmissão.</string>
+    <string name="stream_extras_clipboard_unsupported">O host conectado não anuncia suporte à sincronização de área de transferência Velvet.</string>
+    <string name="stream_extras_summary_on">Área de transf. ativa</string>
+    <string name="stream_extras_summary_off">Desativado</string>
+    <string name="stream_extras_clipboard_copied_toast">Texto copiado do PC</string>
 </resources>

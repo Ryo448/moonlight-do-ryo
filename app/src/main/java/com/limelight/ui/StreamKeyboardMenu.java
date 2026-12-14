@@ -10,6 +10,7 @@ import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -28,6 +29,7 @@ import androidx.core.content.ContextCompat;
 import com.limelight.R;
 import com.limelight.nvstream.input.KeyboardPacket;
 import com.limelight.preferences.PreferenceConfiguration.KeyboardInputMode;
+import com.limelight.preferences.PreferenceConfiguration.ScreenOrientation;
 import com.limelight.preferences.PreferenceConfiguration.TouchMode;
 
 public final class StreamKeyboardMenu extends ViewGroup {
@@ -67,6 +69,8 @@ public final class StreamKeyboardMenu extends ViewGroup {
         void onModifier(Modifier modifier);
         void onTouchModeSettings();
         void onKeyboardSettings();
+        void onScreenSettings();
+        void onExtrasSettings();
         void onToggleKeyboard();
     }
 
@@ -107,6 +111,9 @@ public final class StreamKeyboardMenu extends ViewGroup {
     private final ImageView touchModeIcon;
     private final TextView touchModeLabel;
     private final TextView keyboardModeLabel;
+    private final ImageView screenSettingsIcon;
+    private final TextView screenSettingsLabel;
+    private final TextView extrasLabel;
     private LinearLayout activeSubPanel;
     private int extraBottomInset;
     private boolean showFloatingKeyboardButton;
@@ -195,8 +202,29 @@ public final class StreamKeyboardMenu extends ViewGroup {
                 });
         keyboardModeLabel = keyboardRow.subtitle;
 
+        SettingsRowHolder screenRow = addSettingsRow(
+                R.string.stream_menu_screen,
+                R.drawable.ic_velvet_orient_landscape,
+                view -> {
+                    closeMenus();
+                    listener.onScreenSettings();
+                });
+        screenSettingsIcon = screenRow.icon;
+        screenSettingsLabel = screenRow.subtitle;
+
+        SettingsRowHolder extrasRow = addSettingsRow(
+                R.string.stream_menu_extras,
+                R.drawable.ic_velvet_extras,
+                view -> {
+                    closeMenus();
+                    listener.onExtrasSettings();
+                });
+        extrasLabel = extrasRow.subtitle;
+
         setTouchMode(TouchMode.TRACKPAD);
         setKeyboardInputMode(KeyboardInputMode.INSTANT);
+        setScreenSettings(ScreenOrientation.LANDSCAPE, false);
+        setExtrasSummary(false);
 
         addRow(specialKeys, "Esc").setOnClickListener(view -> {
             listener.onEscape();
@@ -276,6 +304,22 @@ public final class StreamKeyboardMenu extends ViewGroup {
 
     public void setKeyboardInputMode(KeyboardInputMode mode) {
         keyboardModeLabel.setText(KeyboardSettingsDialog.getInputModeShortLabelRes(mode));
+    }
+
+    public void setScreenSettings(ScreenOrientation orientation, boolean allowZoom) {
+        screenSettingsIcon.setImageResource(ScreenSettingsDialog.getOrientationIconRes(orientation));
+        String orientLabel = getContext().getString(ScreenSettingsDialog.getOrientationShortLabelRes(orientation));
+        if (allowZoom) {
+            screenSettingsLabel.setText(getContext().getString(R.string.stream_screen_summary_with_zoom, orientLabel));
+        } else {
+            screenSettingsLabel.setText(orientLabel);
+        }
+    }
+
+    public void setExtrasSummary(boolean syncClipboard) {
+        extrasLabel.setText(syncClipboard
+                ? R.string.stream_extras_summary_on
+                : R.string.stream_extras_summary_off);
     }
 
     public void setShowFloatingKeyboardButton(boolean show) {
@@ -527,6 +571,8 @@ public final class StreamKeyboardMenu extends ViewGroup {
         TextView title = label(14, textColor);
         title.setText(titleRes);
         TextView subtitle = label(11, secondaryTextColor);
+        subtitle.setMaxLines(1);
+        subtitle.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(title);
         textCol.addView(subtitle);
         row.addView(textCol, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));

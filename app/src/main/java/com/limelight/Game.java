@@ -30,9 +30,11 @@ import com.limelight.nvstream.input.MouseButtonPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.ui.ExtrasSettingsDialog;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.KeyboardSettingsDialog;
 import com.limelight.ui.LocalCursorView;
+import com.limelight.ui.ScreenSettingsDialog;
 import com.limelight.ui.StreamKeyboardMenu;
 import com.limelight.ui.StreamKeyboardPreviewBar;
 import com.limelight.ui.StreamView;
@@ -55,6 +57,8 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.app.Service;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -89,6 +93,7 @@ import android.view.View;
 import android.view.View.OnGenericMotionListener;
 import android.view.View.OnSystemUiVisibilityChangeListener;
 import android.view.View.OnTouchListener;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
@@ -139,10 +144,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private StreamZoomController streamZoomController;
     private LocalCursorView localCursorView;
     private View.OnLayoutChangeListener streamViewCursorLayoutListener;
+    private View.OnLayoutChangeListener streamViewportLayoutListener;
+    private int lastConfigurationOrientation = Configuration.ORIENTATION_UNDEFINED;
     private boolean hostSupportsLocalCursor = false;
+    private volatile boolean hostSupportsClipboardSync = false;
     private boolean localCursorModeActive = false;
     private AlertDialog touchModeDialog;
     private AlertDialog keyboardSettingsDialog;
+    private AlertDialog screenSettingsDialog;
+    private AlertDialog extrasSettingsDialog;
     private View streamViewport;
     private FrameLayout rootOverlayContainer;
     private ViewTreeObserver.OnGlobalLayoutListener legacyImeLayoutListener;
@@ -317,6 +327,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // NativeTouchContext.POINTER_FIXED_X_VELOCITY = prefConfig.pointerFixedXVelocity;
 
         // Enter landscape unless we're on a square screen
+        lastConfigurationOrientation = getResources().getConfiguration().orientation;
         setPreferredOrientationForCurrentDisplay();
 
         if (prefConfig.stretchVideo || shouldIgnoreInsetsForResolution(prefConfig.width, prefConfig.height)) {
@@ -338,6 +349,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         localCursorView = findViewById(R.id.localCursorView);
         rootOverlayContainer = findViewById(android.R.id.content);
         streamZoomController = new StreamZoomController(this, streamViewport, streamView);
+        if (streamViewport != null) {
+            streamViewportLayoutListener = new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    if ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)) {
+                        streamViewport.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                syncStreamViewLayoutAndZoom();
+                            }
+                        });
+                    }
+                }
+            };
+            streamViewport.addOnLayoutChangeListener(streamViewportLayoutListener);
+        }
         if (localCursorView != null) {
             localCursorView.attachStreamView(streamView);
             localCursorView.setVideoResolution(prefConfig.width, prefConfig.height);
@@ -345,6 +373,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 @Override
                 public void onLayoutChange(View v, int left, int top, int right, int bottom,
                                            int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    boolean boundsChanged = left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom;
+                    if (boundsChanged && streamZoomController != null) {
+                        updateStreamZoomBaseCrop();
+                        recenterOrReclampZoom();
+                    }
                     if (localCursorView != null && localCursorView.isLocalCursorEnabled()) {
                         localCursorView.invalidate();
                     }
@@ -731,7 +764,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                                 touchLockedTouchesCancelled = false;
                                 if (streamZoomController != null) {
                                     streamZoomController.cancelFreePinch();
-                                    recenterOrReclampZoom();
+                                    if (!locked && !prefConfig.allowScreenZoom) {
+                                        streamZoomController.reset();
+                                    } else {
+                                        recenterOrReclampZoom();
+                                    }
                                 }
                             }
 
@@ -760,12 +797,106 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void onScreenSettings() {
+                dismissScreenSettingsDialog();
+                screenSettingsDialog = ScreenSettingsDialog.show(
+                        Game.this,
+                        prefConfig,
+                        new ScreenSettingsDialog.Listener() {
+                            @Override
+                            public void onAllowScreenZoomChanged(boolean allowZoom) {
+                                PreferenceConfiguration.writeAllowScreenZoom(Game.this, allowZoom);
+                                prefConfig.allowScreenZoom = allowZoom;
+                                if (streamKeyboardMenu != null) {
+                                    streamKeyboardMenu.setScreenSettings(
+                                            prefConfig.screenOrientation, prefConfig.allowScreenZoom);
+                                }
+                                if (!allowZoom && streamZoomController != null) {
+                                    streamZoomController.cancelFreePinch();
+                                    if (!isTouchLockedForKeyboard()) {
+                                        streamZoomController.reset();
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void onFit16by9Changed(boolean fit16by9) {
+                                PreferenceConfiguration.writeScreenFit16by9(Game.this, fit16by9);
+                                prefConfig.fit16by9 = fit16by9;
+                                syncStreamViewLayoutAndZoom();
+                            }
+
+                            @Override
+                            public void onScreenOrientationChanged(PreferenceConfiguration.ScreenOrientation orientation) {
+                                PreferenceConfiguration.writeScreenOrientation(Game.this, orientation);
+                                prefConfig.screenOrientation = orientation;
+                                if (orientation == PreferenceConfiguration.ScreenOrientation.LANDSCAPE) {
+                                    keyboardPortraitOverride = false;
+                                }
+                                if (streamKeyboardMenu != null) {
+                                    streamKeyboardMenu.setScreenSettings(
+                                            prefConfig.screenOrientation, prefConfig.allowScreenZoom);
+                                }
+                                if (streamZoomController != null) {
+                                    streamZoomController.reset();
+                                }
+                                setPreferredOrientationForCurrentDisplay();
+                                updateStreamViewAspectRatio();
+                                if (streamViewport != null) {
+                                    streamViewport.post(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            syncStreamViewLayoutAndZoom();
+                                        }
+                                    });
+                                }
+                            }
+                        },
+                        new Runnable() {
+                            @Override
+                            public void run() {
+                                screenSettingsDialog = null;
+                                hideSystemUi(100);
+                            }
+                        });
+            }
+
+            @Override
+            public void onExtrasSettings() {
+                dismissExtrasSettingsDialog();
+                extrasSettingsDialog = ExtrasSettingsDialog.show(
+                        Game.this,
+                        prefConfig,
+                        hostSupportsClipboardSync,
+                        new ExtrasSettingsDialog.Listener() {
+                            @Override
+                            public void onSyncClipboardChanged(boolean enabled) {
+                                prefConfig.syncClipboard = enabled;
+                                PreferenceConfiguration.writeSyncClipboard(Game.this, enabled);
+                                if (streamKeyboardMenu != null) {
+                                    streamKeyboardMenu.setExtrasSummary(enabled);
+                                }
+                                syncHostClipboardMode();
+                            }
+                        },
+                        new Runnable() {
+                            @Override
+                            public void run() {
+                                extrasSettingsDialog = null;
+                                hideSystemUi(100);
+                            }
+                        });
+            }
+
+            @Override
             public void onToggleKeyboard() {
                 toggleKeyboard();
             }
         });
         streamKeyboardMenu.setTouchMode(prefConfig.touchMode);
         streamKeyboardMenu.setKeyboardInputMode(prefConfig.keyboardInputMode);
+        streamKeyboardMenu.setScreenSettings(prefConfig.screenOrientation, prefConfig.allowScreenZoom);
+        streamKeyboardMenu.setExtrasSummary(prefConfig.syncClipboard);
         streamKeyboardMenu.setShowFloatingKeyboardButton(
                 prefConfig.keyboardTriggerMode == PreferenceConfiguration.KeyboardTriggerMode.FLOATING_BUTTON);
         streamKeyboardMenu.setVisibility(View.GONE);
@@ -778,54 +909,35 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void setPreferredOrientationForCurrentDisplay() {
-        if (keyboardPortraitOverride) {
+        if (keyboardPortraitOverride ||
+                prefConfig.screenOrientation == PreferenceConfiguration.ScreenOrientation.PORTRAIT) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
             return;
         }
-        Display display = getWindowManager().getDefaultDisplay();
-
-        // For semi-square displays, we use more complex logic to determine which orientation to use (if any)
-        if (PreferenceConfiguration.isSquarishScreen(display)) {
-            int desiredOrientation = Configuration.ORIENTATION_UNDEFINED;
-
-            // OSC doesn't properly support portrait displays, so don't use it in portrait mode by default
-            if (prefConfig.onscreenController) {
-                desiredOrientation = Configuration.ORIENTATION_LANDSCAPE;
-            }
-
-            // For native resolution, we will lock the orientation to the one that matches the specified resolution
-            if (PreferenceConfiguration.isNativeResolution(prefConfig.width, prefConfig.height)) {
-                if (prefConfig.width > prefConfig.height) {
-                    desiredOrientation = Configuration.ORIENTATION_LANDSCAPE;
-                }
-                else {
-                    desiredOrientation = Configuration.ORIENTATION_PORTRAIT;
-                }
-            }
-
-            if (desiredOrientation == Configuration.ORIENTATION_LANDSCAPE) {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
-            }
-            else if (desiredOrientation == Configuration.ORIENTATION_PORTRAIT) {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
-            }
-            else {
-                // If we don't have a reason to lock to portrait or landscape, allow any orientation
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
-            }
-        }
-        else {
-            // For regular displays, we always request landscape
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
-        }
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
 
+        boolean orientationChanged = newConfig.orientation != lastConfigurationOrientation;
+        lastConfigurationOrientation = newConfig.orientation;
+        if (orientationChanged && streamZoomController != null) {
+            streamZoomController.reset();
+        }
+
         // Set requested orientation for possible new screen size
         setPreferredOrientationForCurrentDisplay();
+        updateStreamViewAspectRatio();
+        if (streamViewport != null) {
+            streamViewport.post(new Runnable() {
+                @Override
+                public void run() {
+                    syncStreamViewLayoutAndZoom();
+                }
+            });
+        }
 
         if (pendingShowKeyboardAfterRotation &&
                 newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) {
@@ -1219,8 +1331,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         else {
             // Set the surface to scale based on the aspect ratio of the stream
             baseDesiredAspectRatio = (double)prefConfig.width / (double)prefConfig.height;
-            streamView.setDesiredAspectRatio(baseDesiredAspectRatio);
         }
+        updateStreamViewAspectRatio();
 
         // Set the desired refresh rate that will get passed into setFrameRate() later
         desiredRefreshRate = displayRefreshRate;
@@ -1299,6 +1411,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     protected void onDestroy() {
         dismissTouchModeDialog();
         dismissKeyboardSettingsDialog();
+        dismissScreenSettingsDialog();
+        dismissExtrasSettingsDialog();
+        if (streamViewport != null && streamViewportLayoutListener != null) {
+            streamViewport.removeOnLayoutChangeListener(streamViewportLayoutListener);
+            streamViewportLayoutListener = null;
+        }
         if (streamView != null) {
             streamView.removeCallbacks(showKeyboardFallbackRunnable);
             if (streamViewCursorLayoutListener != null) {
@@ -1723,6 +1841,26 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         keyboardSettingsDialog = null;
     }
 
+    private void dismissScreenSettingsDialog() {
+        if (screenSettingsDialog != null && screenSettingsDialog.isShowing()) {
+            screenSettingsDialog.dismiss();
+        }
+        screenSettingsDialog = null;
+    }
+
+    private void dismissExtrasSettingsDialog() {
+        if (extrasSettingsDialog != null && extrasSettingsDialog.isShowing()) {
+            extrasSettingsDialog.dismiss();
+        }
+        extrasSettingsDialog = null;
+    }
+
+    private void syncHostClipboardMode() {
+        if (conn != null && connected && hostSupportsClipboardSync && prefConfig != null) {
+            conn.sendClipboardSyncMode(prefConfig.syncClipboard);
+        }
+    }
+
     private void setupKeyboardPreviewAndImeTracking() {
         keyboardPreviewBar = new StreamKeyboardPreviewBar(this, new StreamKeyboardPreviewBar.Listener() {
             @Override
@@ -1847,9 +1985,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             streamViewport.setLayoutParams(viewportLp);
         }
 
-        if ((keyboardSessionActive || imeVisible) && !prefConfig.stretchVideo) {
-            streamView.setDesiredAspectRatio((double) prefConfig.width / (double) prefConfig.height);
-            streamView.requestLayout();
+        if (keyboardSessionActive || imeVisible) {
+            updateStreamViewAspectRatio();
         }
 
         if (streamKeyboardMenu != null) {
@@ -1937,20 +2074,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 streamViewport.setLayoutParams(viewportLp);
             }
         }
-        streamView.setDesiredAspectRatio(baseDesiredAspectRatio);
-        streamView.requestLayout();
+        updateStreamViewAspectRatio();
         streamView.requestFocus();
 
         if (streamKeyboardMenu != null) {
             streamKeyboardMenu.setExtraBottomInset(0);
         }
         if (streamZoomController != null && streamViewport != null) {
-            streamViewport.post(new Runnable() {
-                @Override
-                public void run() {
-                    recenterOrReclampZoom();
-                }
-            });
+            if (!prefConfig.allowScreenZoom) {
+                streamZoomController.reset();
+            } else {
+                streamViewport.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        recenterOrReclampZoom();
+                    }
+                });
+            }
         }
         if (keyboardPortraitOverride) {
             keyboardPortraitOverride = false;
@@ -2016,6 +2156,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private void hideStreamKeyboardMenu() {
         dismissTouchModeDialog();
         dismissKeyboardSettingsDialog();
+        dismissScreenSettingsDialog();
+        dismissExtrasSettingsDialog();
         if (keyboardSessionActive || imeVisible) {
             closeKeyboardSession();
         }
@@ -2675,6 +2817,109 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
+    private boolean isViewportPortrait() {
+        if (streamViewport != null && streamViewport.getWidth() > 0 && streamViewport.getHeight() > 0) {
+            return streamViewport.getHeight() > streamViewport.getWidth();
+        }
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT ||
+                keyboardPortraitOverride ||
+                (prefConfig != null && prefConfig.screenOrientation == PreferenceConfiguration.ScreenOrientation.PORTRAIT);
+    }
+
+    private void applyStreamViewLayoutParams(double targetAspectRatio) {
+        if (streamView == null || streamViewport == null) {
+            return;
+        }
+        int pw = streamViewport.getWidth();
+        int ph = streamViewport.getHeight();
+        if (pw <= 0 || ph <= 0) {
+            return;
+        }
+        int desiredW;
+        int desiredH;
+        if (targetAspectRatio <= 0.0) {
+            desiredW = FrameLayout.LayoutParams.MATCH_PARENT;
+            desiredH = FrameLayout.LayoutParams.MATCH_PARENT;
+        } else if (pw > ph * targetAspectRatio) {
+            desiredH = ph;
+            desiredW = Math.max(1, (int) Math.round(desiredH * targetAspectRatio));
+        } else {
+            desiredW = pw;
+            desiredH = Math.max(1, (int) Math.round(desiredW / targetAspectRatio));
+        }
+        ViewGroup.LayoutParams rawLp = streamView.getLayoutParams();
+        if (rawLp instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rawLp;
+            if (lp.width != desiredW || lp.height != desiredH || lp.gravity != Gravity.CENTER) {
+                lp.width = desiredW;
+                lp.height = desiredH;
+                lp.gravity = Gravity.CENTER;
+                streamView.setLayoutParams(lp);
+            }
+        }
+    }
+
+    private void updateStreamViewAspectRatio() {
+        if (streamView == null || prefConfig == null) {
+            return;
+        }
+        double targetAspectRatio = baseDesiredAspectRatio;
+        if (prefConfig.width > 0 && prefConfig.height > 0) {
+            boolean isPortrait = isViewportPortrait();
+            boolean orientationMatchesStream = (isPortrait && prefConfig.height >= prefConfig.width) ||
+                    (!isPortrait && prefConfig.width >= prefConfig.height);
+            if (!orientationMatchesStream) {
+                targetAspectRatio = (double) prefConfig.width / (double) prefConfig.height;
+            } else if (!prefConfig.stretchVideo && (keyboardSessionActive || imeVisible)) {
+                targetAspectRatio = (double) prefConfig.width / (double) prefConfig.height;
+            }
+        }
+        if (Math.abs(streamView.getDesiredAspectRatio() - targetAspectRatio) > 0.0001) {
+            streamView.setDesiredAspectRatio(targetAspectRatio);
+            streamView.requestLayout();
+        }
+        applyStreamViewLayoutParams(targetAspectRatio);
+    }
+
+    private void updateStreamZoomBaseCrop() {
+        if (streamZoomController == null || streamView == null || streamViewport == null || prefConfig == null) {
+            return;
+        }
+        float activeWidthFraction = 1.0f;
+        float baseScale = 1.0f;
+        if (prefConfig.fit16by9 && prefConfig.width > 0 && prefConfig.height > 0) {
+            double streamAspect = (double) prefConfig.width / (double) prefConfig.height;
+            double target16by9 = 16.0 / 9.0;
+            if (streamAspect > target16by9 + 0.01) {
+                int pw = streamViewport.getWidth();
+                int ph = streamViewport.getHeight();
+                int vw = streamView.getWidth();
+                int vh = streamView.getHeight();
+                if (pw > 0 && ph > 0 && vw > 0 && vh > 0) {
+                    float frac = (float) (target16by9 / streamAspect);
+                    float activeW = vw * frac;
+                    float scaleToFitW = pw / Math.max(1.0f, activeW);
+                    float scaleToFitH = ph / (float) vh;
+                    float candidateScale = Math.min(scaleToFitW, scaleToFitH);
+                    if (candidateScale > 1.005f) {
+                        baseScale = candidateScale;
+                        activeWidthFraction = frac;
+                    }
+                }
+            }
+        }
+        streamZoomController.setBaseCrop(baseScale, activeWidthFraction);
+    }
+
+    private void syncStreamViewLayoutAndZoom() {
+        updateStreamViewAspectRatio();
+        updateStreamZoomBaseCrop();
+        recenterOrReclampZoom();
+        if (localCursorView != null && localCursorView.isLocalCursorEnabled()) {
+            localCursorView.invalidate();
+        }
+    }
+
     private float mapViewportXToStreamView(float viewportX) {
         if (streamView == null) {
             return viewportX;
@@ -2980,7 +3225,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     return true;
                 }
 
-                if (streamZoomController != null) {
+                if (streamZoomController != null && prefConfig.allowScreenZoom) {
                     boolean isTrackpad = prefConfig.touchMode == PreferenceConfiguration.TouchMode.TRACKPAD;
                     boolean allowStartPinch = !isTrackpad || !isTrackpadScrollActive();
                     float cursorNormX = localCursorView != null ? (float) localCursorView.getNormalizedX() : 0.5f;
@@ -3235,6 +3480,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         disableLocalCursorMode();
         cancelActiveNativeTouches(false);
         hostSupportsLocalCursor = false;
+        hostSupportsClipboardSync = false;
         if (localCursorView != null) {
             localCursorView.resetSessionState();
         }
@@ -3432,6 +3678,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 hostSupportsLocalCursor = (MoonBridge.getHostFeatureFlags() & MoonBridge.LI_FF_VELVET_LOCAL_CURSOR) != 0;
                 LimeLog.info("Velvet Local Cursor host support: " + hostSupportsLocalCursor);
                 updateLocalCursorMode();
+                hostSupportsClipboardSync = conn != null && conn.hostSupportsClipboardSync();
+                LimeLog.info("Velvet Clipboard Sync host support: " + hostSupportsClipboardSync);
+                syncHostClipboardMode();
                 if (!isHidingOverlays) {
                     streamKeyboardMenu.setVisibility(View.VISIBLE);
                 }
@@ -3533,6 +3782,29 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             public void run() {
                 if (localCursorView != null) {
                     localCursorView.updateCursorShape(visible, width, height, hotspotX, hotspotY, shapeHash, rgbaData);
+                }
+            }
+        });
+    }
+
+    @Override
+    public void setClipboardText(final String text, final boolean truncated) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (prefConfig == null || !prefConfig.syncClipboard || text == null || text.isEmpty()) {
+                    return;
+                }
+                try {
+                    ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Moonlight Velvet", text));
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            displayTransientMessage(getString(R.string.stream_extras_clipboard_copied_toast));
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    LimeLog.warning("Failed to update Android clipboard: " + e.getMessage());
                 }
             }
         });

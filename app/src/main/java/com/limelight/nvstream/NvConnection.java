@@ -615,6 +615,19 @@ public class NvConnection {
         }
     }
 
+    public boolean hostSupportsClipboardSync() {
+        return !isMonkey && (MoonBridge.getHostFeatureFlags() & MoonBridge.LI_FF_VELVET_CLIPBOARD_SYNC) != 0;
+    }
+
+    public int sendClipboardSyncMode(boolean enabled) {
+        if (!isMonkey) {
+            return MoonBridge.sendClipboardSyncMode(enabled);
+        }
+        else {
+            return MoonBridge.LI_ERR_UNSUPPORTED;
+        }
+    }
+
     public static String findExternalAddressForMdns(String stunHostname, int stunPort) {
         return MoonBridge.findExternalAddressIP4(stunHostname, stunPort);
     }

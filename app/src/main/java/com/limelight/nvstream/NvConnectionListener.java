@@ -22,4 +22,6 @@ public interface NvConnectionListener {
     void setControllerLED(short controllerNumber, byte r, byte g, byte b);
 
     void setCursorShape(boolean visible, int width, int height, int hotspotX, int hotspotY, int shapeHash, byte[] rgbaData);
+
+    void setClipboardText(String text, boolean truncated);
 }

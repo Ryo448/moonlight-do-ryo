@@ -340,3 +340,8 @@ JNIEXPORT jint JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_sendLocalCursorMode(JNIEnv *env, jclass clazz, jboolean enabled) {
     return (jint)LiSendLocalCursorMode(enabled != JNI_FALSE);
 }
+
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_sendClipboardSyncMode(JNIEnv *env, jclass clazz, jboolean enabled) {
+    return (jint)LiSendClipboardSyncMode(enabled != JNI_FALSE);
+}

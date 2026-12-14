@@ -47,4 +47,22 @@
     <string name="stream_kb_cd_backspace">Backspace</string>
     <string name="stream_kb_cd_enter">Enter</string>
     <string name="stream_kb_cd_toggle_button">Toggle keyboard</string>
+    <string name="stream_menu_screen">Screen</string>
+    <string name="stream_screen_settings_title">Screen settings</string>
+    <string name="stream_screen_allow_zoom_title">Allow screen zoom</string>
+    <string name="stream_screen_allow_zoom_desc">Pinch with two fingers to zoom in, zoom out, and pan the screen while streaming.</string>
+    <string name="stream_screen_section_orientation">Screen orientation</string>
+    <string name="stream_screen_orient_landscape">Landscape</string>
+    <string name="stream_screen_orient_portrait">Portrait</string>
+    <string name="stream_screen_summary_with_zoom">%1$s · Zoom</string>
+    <string name="stream_screen_fit_16_9_title">Crop side bars (16:9)</string>
+    <string name="stream_screen_fit_16_9_desc">Expands ultrawide streams in portrait mode to fit a 16:9 PC display edge to edge without side black bars.</string>
+    <string name="stream_menu_extras">Extras</string>
+    <string name="stream_extras_settings_title">Extras</string>
+    <string name="stream_extras_clipboard_title">Sync clipboard</string>
+    <string name="stream_extras_clipboard_desc">Automatically copies text copied on the PC to your phone during the stream.</string>
+    <string name="stream_extras_clipboard_unsupported">Connected host does not advertise Velvet clipboard sync support.</string>
+    <string name="stream_extras_summary_on">Clipboard active</string>
+    <string name="stream_extras_summary_off">Off</string>
+    <string name="stream_extras_clipboard_copied_toast">Text copied from PC</string>
 </resources>
