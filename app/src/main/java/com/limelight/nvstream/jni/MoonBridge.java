@@ -126,6 +126,10 @@ public class MoonBridge {
 
     public static final byte LI_BATTERY_PERCENTAGE_UNKNOWN = (byte)0xFF;
 
+    public static final int LI_FF_PEN_TOUCH_EVENTS        = 0x01;
+    public static final int LI_FF_CONTROLLER_TOUCH_EVENTS = 0x02;
+    public static final int LI_FF_VELVET_LOCAL_CURSOR     = 0x00010000;
+
     private static AudioRenderer audioRenderer;
     private static VideoDecoderRenderer videoRenderer;
     private static NvConnectionListener connectionListener;
@@ -328,6 +332,14 @@ public class MoonBridge {
         }
     }
 
+    public static void bridgeClSetCursorShape(boolean visible, int width, int height,
+                                              int hotspotX, int hotspotY, int shapeHash,
+                                              byte[] rgbaData) {
+        if (connectionListener != null) {
+            connectionListener.setCursorShape(visible, width, height, hotspotX, hotspotY, shapeHash, rgbaData);
+        }
+    }
+
     public static void setupBridge(VideoDecoderRenderer videoRenderer, AudioRenderer audioRenderer, NvConnectionListener connectionListener) {
         MoonBridge.videoRenderer = videoRenderer;
         MoonBridge.audioRenderer = audioRenderer;
@@ -421,6 +433,10 @@ public class MoonBridge {
     public static native boolean guessControllerHasPaddles(int vendorId, int productId);
 
     public static native boolean guessControllerHasShareButton(int vendorId, int productId);
+
+    public static native int getHostFeatureFlags();
+
+    public static native int sendLocalCursorMode(boolean enabled);
 
     public static native void init();
 }

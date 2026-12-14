@@ -2,10 +2,11 @@ package com.limelight.preferences;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.preference.DialogPreference;
 import android.util.AttributeSet;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.View.OnClickListener;
@@ -13,6 +14,10 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+
+import androidx.core.content.ContextCompat;
+
+import com.limelight.R;
 
 import java.util.Locale;
 
@@ -65,6 +70,29 @@ public class SeekBarPreference extends DialogPreference
         stepSize = attrs.getAttributeIntValue(SEEKBAR_SCHEMA_URL, "step", 1);
         divisor = attrs.getAttributeIntValue(SEEKBAR_SCHEMA_URL, "divisor", 1);
         keyStepSize = attrs.getAttributeIntValue(SEEKBAR_SCHEMA_URL, "keyStep", 0);
+
+        if (getPositiveButtonText() == null) {
+            setPositiveButtonText(android.R.string.ok);
+        }
+        if (getNegativeButtonText() == null) {
+            setNegativeButtonText(android.R.string.cancel);
+        }
+    }
+
+    public String getFormattedCurrentValue() {
+        int val = shouldPersist() ? getPersistedInt(defaultValue) : currentValue;
+        String t;
+        if (divisor != 1) {
+            float floatValue = val / (float) divisor;
+            t = String.format((Locale) null, "%.1f", floatValue);
+        } else {
+            t = String.valueOf(val);
+        }
+        return suffix == null ? t : t.concat(suffix.length() > 1 ? " " + suffix : suffix);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
     @Override
@@ -73,18 +101,24 @@ public class SeekBarPreference extends DialogPreference
         LinearLayout.LayoutParams params;
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(6, 6, 6, 6);
+        layout.setPadding(dp(24), dp(12), dp(24), dp(8));
 
-        TextView splashText = new TextView(context);
-        splashText.setPadding(30, 10, 30, 10);
-        if (dialogMessage != null) {
+        if (dialogMessage != null && !dialogMessage.isEmpty()) {
+            TextView splashText = new TextView(context);
             splashText.setText(dialogMessage);
+            splashText.setTextSize(14);
+            splashText.setLineSpacing(0f, 1.2f);
+            splashText.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_surface_variant));
+            splashText.setPadding(0, 0, 0, dp(16));
+            layout.addView(splashText);
         }
-        layout.addView(splashText);
 
         valueText = new TextView(context);
         valueText.setGravity(Gravity.CENTER_HORIZONTAL);
-        valueText.setTextSize(32);
+        valueText.setTextSize(34);
+        valueText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        valueText.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_surface));
+        valueText.setPadding(0, dp(4), 0, dp(14));
         // Default text for value; hides bug where OnSeekBarChangeListener isn't called when opacity is 0%
         valueText.setText("0%");
         params = new LinearLayout.LayoutParams(
@@ -93,6 +127,12 @@ public class SeekBarPreference extends DialogPreference
         layout.addView(valueText, params);
 
         seekBar = new SeekBar(context);
+        int primaryColor = ContextCompat.getColor(context, R.color.velvet_primary);
+        int trackBgColor = ContextCompat.getColor(context, R.color.velvet_outline);
+        seekBar.setProgressTintList(ColorStateList.valueOf(primaryColor));
+        seekBar.setThumbTintList(ColorStateList.valueOf(primaryColor));
+        seekBar.setProgressBackgroundTintList(ColorStateList.valueOf(trackBgColor));
+        seekBar.setPadding(dp(8), dp(8), dp(8), dp(8));
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int value, boolean b) {

@@ -260,4 +260,40 @@
     <string name="analogscroll_left">Stick analógico esquerdo</string>
     <string name="title_analog_scrolling">Usar um stick analógico para fazer scroll</string>
     <string name="summary_analog_scrolling">Selecciona um stick analógico para fazer scroll quando a emulação de rato está ativada</string>
+
+    <!-- Velvet Screening Room UI -->
+    <string name="velvet_brand_title">Velvet</string>
+    <string name="velvet_ready_to_stream">Pronto para transmitir</string>
+    <string name="velvet_ready_short">Pronto</string>
+    <string name="velvet_section_computers">Seus computadores</string>
+    <string name="velvet_add_pc_fab">Adicionar PC</string>
+    <string name="velvet_status_online_paired">Online · Pareado</string>
+    <string name="velvet_status_unpaired">Não pareado</string>
+    <string name="velvet_status_offline">Offline</string>
+    <string name="velvet_status_searching">Verificando…</string>
+    <string name="velvet_action_open_library">Abrir biblioteca</string>
+    <string name="velvet_action_pair">Parear</string>
+    <string name="velvet_action_options">Opções</string>
+    <string name="velvet_subtitle_pairing_pending">Toque para parear com PIN</string>
+    <string name="velvet_subtitle_offline_hint">Offline · Segure para Wake-on-LAN</string>
+    <string name="velvet_subtitle_searching_hint">Verificando conexão…</string>
+    <string name="velvet_empty_subtitle">Verifique se o Sunshine ou GeForce Experience está ativo no PC, ou adicione manualmente.</string>
+    <string name="velvet_add_pc_helper">Informe o IP local ou hostname do seu PC (:porta opcional)</string>
+    <string name="velvet_add_pc_submit">Adicionar computador</string>
+    <string name="velvet_apps_running">Sessão em andamento</string>
+    <string name="velvet_apps_count_one">1 aplicativo</string>
+    <string name="velvet_apps_count_many">%1$d aplicativos</string>
+    <string name="velvet_cd_back">Voltar</string>
+    <string name="velvet_cd_settings">Configurações de transmissão</string>
+    <string name="velvet_cd_help">Guia de ajuda</string>
+    <string name="velvet_cd_add_pc">Adicionar computador manualmente</string>
+    <string name="velvet_cd_profile_banner">Perfil ativo de transmissão. Toque para ajustar resolução, FPS e taxa de bits.</string>
+    <string name="velvet_running_badge">Em jogo</string>
+    <string name="velvet_settings_title">Configurações</string>
+    <string name="velvet_quick_profile_title">Perfil de transmissão</string>
+    <string name="velvet_quick_resolution_section">Resolução</string>
+    <string name="velvet_quick_use_custom_resolution">Usar resolução personalizada</string>
+    <string name="velvet_quick_fps_section">Taxa de quadros</string>
+    <string name="velvet_quick_bitrate_section">Taxa de bits</string>
+    <string name="velvet_quick_save">Aplicar</string>
 </resources>

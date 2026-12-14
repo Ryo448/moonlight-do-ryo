@@ -1,9 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-
     <!-- Default screen margins, per the Android Design guidelines. -->
     <dimen name="activity_horizontal_margin">16dp</dimen>
     <dimen name="activity_vertical_margin">16dp</dimen>
     <dimen name="tv_channel_logo_width">80dp</dimen>
     <dimen name="tv_channel_logo_height">80dp</dimen>
 
+    <!-- Velvet Screening Room spacing & geometry tokens -->
+    <dimen name="velvet_space_xs">4dp</dimen>
+    <dimen name="velvet_space_sm">8dp</dimen>
+    <dimen name="velvet_space_md">12dp</dimen>
+    <dimen name="velvet_space_lg">16dp</dimen>
+    <dimen name="velvet_space_xl">20dp</dimen>
+    <dimen name="velvet_space_2xl">24dp</dimen>
+
+    <dimen name="velvet_radius_chip">8dp</dimen>
+    <dimen name="velvet_radius_tile">16dp</dimen>
+    <dimen name="velvet_radius_fab">16dp</dimen>
+    <dimen name="velvet_radius_banner">18dp</dimen>
+    <dimen name="velvet_radius_card">20dp</dimen>
+    <dimen name="velvet_radius_dialog">24dp</dimen>
+
+    <dimen name="velvet_touch_target">48dp</dimen>
+    <dimen name="velvet_topbar_height">64dp</dimen>
 </resources>

@@ -585,6 +585,19 @@ public class NvConnection {
         }
     }
 
+    public int getHostFeatureFlags() {
+        return MoonBridge.getHostFeatureFlags();
+    }
+
+    public int sendLocalCursorMode(boolean enabled) {
+        if (!isMonkey) {
+            return MoonBridge.sendLocalCursorMode(enabled);
+        }
+        else {
+            return MoonBridge.LI_ERR_UNSUPPORTED;
+        }
+    }
+
     public static String findExternalAddressForMdns(String stunHostname, int stunPort) {
         return MoonBridge.findExternalAddressIP4(stunHostname, stunPort);
     }

@@ -167,7 +167,7 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
 
         if (obj.isRunning) {
             // Show the play button overlay
-            overlayView.setImageResource(R.drawable.ic_play);
+            overlayView.setImageResource(R.drawable.ic_velvet_play);
             overlayView.setVisibility(View.VISIBLE);
         }
         else {

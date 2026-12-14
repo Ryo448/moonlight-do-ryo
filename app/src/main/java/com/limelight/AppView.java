@@ -13,6 +13,8 @@ import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.QuickStreamProfileDialog;
+import com.limelight.preferences.StreamSettings;
 import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
 import com.limelight.utils.CacheHelper;
@@ -22,7 +24,8 @@ import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
+
 import android.app.Service;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -49,8 +52,11 @@ import android.widget.AdapterView.AdapterContextMenuInfo;
 
 import org.xmlpull.v1.XmlPullParserException;
 
-public class AppView extends Activity implements AdapterFragmentCallbacks {
+public class AppView extends AppCompatActivity implements AdapterFragmentCallbacks {
     private AppGridAdapter appGridAdapter;
+    private TextView appListSubtitle;
+    private TextView appBannerStatus;
+    private TextView appProfileSpecs;
     private String uuidString;
     private ShortcutHelper shortcutHelper;
 
@@ -311,8 +317,45 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         String computerName = getIntent().getStringExtra(NAME_EXTRA);
 
         TextView label = findViewById(R.id.appListText);
+        appListSubtitle = findViewById(R.id.appListSubtitle);
+        appBannerStatus = findViewById(R.id.appBannerStatus);
+        appProfileSpecs = findViewById(R.id.appProfileSpecs);
         setTitle(computerName);
         label.setText(computerName);
+
+        View backButton = findViewById(R.id.appBackButton);
+        if (backButton != null) {
+            backButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    finish();
+                }
+            });
+        }
+        View settingsButton = findViewById(R.id.appSettingsButton);
+        if (settingsButton != null) {
+            settingsButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startActivity(new Intent(AppView.this, StreamSettings.class));
+                }
+            });
+        }
+        View profileBanner = findViewById(R.id.appProfileBanner);
+        if (profileBanner != null) {
+            profileBanner.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    QuickStreamProfileDialog.show(AppView.this, new Runnable() {
+                        @Override
+                        public void run() {
+                            refreshAppHeaderMeta();
+                        }
+                    });
+                }
+            });
+        }
+        refreshAppHeaderMeta();
 
         // Bind to the computer manager service
         bindService(new Intent(this, ComputerManagerService.class), serviceConnection,
@@ -375,6 +418,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
 
         // Display a decoder crash notification if we've returned after a crash
         UiHelper.showDecoderCrashDialog(this);
+        refreshAppHeaderMeta();
 
         inForeground = true;
         startComputerUpdates();
@@ -539,6 +583,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 if (updated) {
                     appGridAdapter.notifyDataSetChanged();
                 }
+                refreshAppHeaderMeta();
             }
         });
     }
@@ -613,8 +658,30 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                 if (updated) {
                     appGridAdapter.notifyDataSetChanged();
                 }
+                refreshAppHeaderMeta();
             }
         });
+    }
+
+    private void refreshAppHeaderMeta() {
+        if (appProfileSpecs != null) {
+            appProfileSpecs.setText(UiHelper.formatActiveStreamProfile(this));
+        }
+        if (appBannerStatus != null) {
+            appBannerStatus.setText(lastRunningAppId != 0
+                    ? R.string.velvet_apps_running
+                    : R.string.velvet_ready_short);
+        }
+        if (appListSubtitle != null && appGridAdapter != null) {
+            int count = appGridAdapter.getCount();
+            if (count == 1) {
+                appListSubtitle.setText(R.string.velvet_apps_count_one);
+            } else if (count > 1) {
+                appListSubtitle.setText(getString(R.string.velvet_apps_count_many, count));
+            } else {
+                appListSubtitle.setText("");
+            }
+        }
     }
 
     @Override

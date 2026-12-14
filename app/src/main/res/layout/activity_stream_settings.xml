@@ -1,8 +1,69 @@
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:id="@+id/stream_settings"
+    android:background="@color/velvet_background"
+    android:orientation="vertical"
     tools:context=".preferences.StreamSettings">
 
-</RelativeLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/velvet_topbar_height"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/velvet_space_lg"
+        android:paddingTop="8dp"
+        android:paddingEnd="@dimen/velvet_space_lg"
+        android:paddingBottom="8dp">
+
+        <ImageButton
+            android:id="@+id/settingsBackButton"
+            android:layout_width="@dimen/velvet_touch_target"
+            android:layout_height="@dimen/velvet_touch_target"
+            android:background="@drawable/bg_velvet_icon_tonal"
+            android:contentDescription="@string/velvet_cd_back"
+            android:padding="12dp"
+            android:preferKeepClear="true"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_velvet_back" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/velvet_settings_title"
+                android:textColor="@color/velvet_on_surface"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settingsProfilePill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:textColor="@color/velvet_primary_text"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                tools:text="1080p · 60fps · 20 Mbps" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/stream_settings"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+</LinearLayout>

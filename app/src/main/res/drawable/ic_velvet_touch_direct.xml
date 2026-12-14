@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Target tap ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M11,7A4,4 0,1 0,7 11"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.75" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M7,4.2A2.8,2.8 0,1 0,9.8 7"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.5" />
+    <!-- Direct cursor arrow pointing at tap target -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8.2,8.2L19.8,13L14.8,14.8L13,19.8Z" />
+</vector>

@@ -1,89 +1,243 @@
-<!-- Portrait orientation only -->
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    tools:context=".PcView" >
+    android:background="@color/velvet_background"
+    tools:context=".PcView">
 
-    <RelativeLayout
-        android:id="@+id/pcFragmentContainer"
-        android:layout_width="fill_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:layout_below="@+id/settingsButton"
-        android:layout_alignParentLeft="true"
-        android:layout_alignParentStart="true"
-        android:layout_alignParentRight="true"
-        android:layout_alignParentEnd="true"
-        android:layout_alignParentBottom="true"
-        >
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <RelativeLayout
-            android:id="@+id/no_pc_found_layout"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingLeft="@dimen/activity_horizontal_margin"
-            android:paddingRight="@dimen/activity_horizontal_margin"
-            android:layout_centerInParent="true"
-            android:layout_centerVertical="true"
-            android:layout_centerHorizontal="true">
-            <ProgressBar
-                android:id="@+id/pcs_loading"
-                android:layout_width="75dp"
-                android:layout_height="75dp"
-                android:indeterminate="true"/>
+        <!-- Velvet Top App Bar -->
+        <LinearLayout
+            android:id="@+id/pcTopBar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/velvet_topbar_height"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/velvet_space_lg"
+            android:paddingEnd="@dimen/velvet_space_lg">
+
+            <FrameLayout
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_velvet_moon_ring"
+                android:padding="2dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="centerInside"
+                    android:src="@mipmap/ic_launcher" />
+            </FrameLayout>
+
             <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/velvet_brand_title"
+                android:textColor="@color/velvet_on_surface"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/helpButton"
+                android:layout_width="@dimen/velvet_touch_target"
+                android:layout_height="@dimen/velvet_touch_target"
+                android:layout_marginEnd="@dimen/velvet_space_sm"
+                android:background="@drawable/bg_velvet_icon_tonal"
+                android:contentDescription="@string/velvet_cd_help"
+                android:padding="12dp"
+                android:preferKeepClear="true"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_velvet_help" />
+
+            <ImageButton
+                android:id="@+id/settingsButton"
+                android:layout_width="@dimen/velvet_touch_target"
+                android:layout_height="@dimen/velvet_touch_target"
+                android:background="@drawable/bg_velvet_icon_tonal"
+                android:contentDescription="@string/velvet_cd_settings"
+                android:padding="12dp"
+                android:preferKeepClear="true"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_velvet_settings" />
+        </LinearLayout>
+
+        <!-- Signature Live Signal Strip -->
+        <LinearLayout
+            android:id="@+id/velvetProfileBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/velvet_space_lg"
+            android:layout_marginTop="6dp"
+            android:layout_marginEnd="@dimen/velvet_space_lg"
+            android:background="@drawable/bg_velvet_banner"
+            android:clickable="true"
+            android:contentDescription="@string/velvet_cd_profile_banner"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/velvet_space_lg"
+            android:paddingTop="12dp"
+            android:paddingEnd="@dimen/velvet_space_lg"
+            android:paddingBottom="12dp">
+
+            <View
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_velvet_pulse_dot" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/velvet_ready_short"
+                android:textColor="@color/velvet_primary_container_muted"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/velvetProfileSpecs"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_toRightOf="@+id/pcs_loading"
-                android:layout_toEndOf="@+id/pcs_loading"
-                android:layout_marginLeft="10dp"
-                android:layout_marginStart="10dp"
-                android:layout_centerVertical="true"
-                android:textAppearance="?android:attr/textAppearanceLarge"
-                android:gravity="center"
-                android:text="@string/searching_pc"/>
-        </RelativeLayout>
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:textColor="@color/velvet_on_primary_container"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                tools:text="1080p · 60fps · 20 Mbps" />
 
-    </RelativeLayout>
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_velvet_tune" />
+        </LinearLayout>
 
-    <ImageButton
-        android:id="@+id/settingsButton"
-        android:layout_width="70dp"
-        android:layout_height="65dp"
-        android:cropToPadding="false"
-        android:scaleType="fitXY"
-        android:layout_alignParentLeft="true"
-        android:layout_alignParentStart="true"
-        android:layout_alignParentTop="true"
-        android:src="@drawable/ic_settings"
-        android:preferKeepClear="true"
-        style="?android:attr/borderlessButtonStyle"/>
+        <!-- Section Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/velvet_space_xl"
+            android:paddingTop="18dp"
+            android:paddingEnd="@dimen/velvet_space_xl"
+            android:paddingBottom="8dp">
 
-    <ImageButton
-        android:id="@+id/helpButton"
-        android:layout_width="70dp"
-        android:layout_height="65dp"
-        android:cropToPadding="false"
-        android:scaleType="fitXY"
-        android:layout_alignParentTop="true"
-        android:layout_toRightOf="@+id/settingsButton"
-        android:layout_toEndOf="@+id/settingsButton"
-        android:src="@drawable/ic_help"
-        android:preferKeepClear="true"
-        style="?android:attr/borderlessButtonStyle"/>
-    
-    <ImageButton
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/velvet_section_computers"
+                android:textColor="@color/velvet_on_surface_variant"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/pcCountText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:textColor="@color/velvet_on_surface_variant"
+                android:textSize="12sp"
+                tools:text="3" />
+        </LinearLayout>
+
+        <!-- Hosts Grid / Empty State Container -->
+        <FrameLayout
+            android:id="@+id/pcFragmentContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/no_pc_found_layout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginStart="@dimen/velvet_space_2xl"
+                android:layout_marginEnd="@dimen/velvet_space_2xl"
+                android:layout_marginBottom="40dp"
+                app:cardBackgroundColor="@color/velvet_surface_container"
+                app:cardCornerRadius="@dimen/velvet_radius_card"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/velvet_outline_variant"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:padding="@dimen/velvet_space_2xl">
+
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:id="@+id/pcs_loading"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:indeterminate="true"
+                        app:indicatorColor="@color/velvet_primary"
+                        app:indicatorSize="44dp"
+                        app:trackColor="@color/velvet_surface_container_highest"
+                        app:trackThickness="4dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="1.2"
+                        android:text="@string/searching_pc"
+                        android:textColor="@color/velvet_on_surface"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="1.2"
+                        android:text="@string/velvet_empty_subtitle"
+                        android:textColor="@color/velvet_on_surface_variant"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </FrameLayout>
+    </LinearLayout>
+
+    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
         android:id="@+id/manuallyAddPc"
-        android:layout_width="70dp"
-        android:layout_height="65dp"
-        android:cropToPadding="false"
-        android:scaleType="fitXY"
-        android:layout_alignParentTop="true"
-        android:layout_alignParentEnd="true"
-        android:layout_alignParentRight="true"
-        android:src="@drawable/ic_add"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="@dimen/velvet_space_lg"
+        android:layout_marginBottom="@dimen/velvet_space_2xl"
+        android:contentDescription="@string/velvet_cd_add_pc"
         android:preferKeepClear="true"
-        style="?android:attr/borderlessButtonStyle"/>
+        android:text="@string/velvet_add_pc_fab"
+        android:textAllCaps="false"
+        android:textColor="@color/velvet_on_primary"
+        android:textStyle="bold"
+        app:backgroundTint="@color/velvet_primary"
+        app:icon="@drawable/ic_velvet_add"
+        app:iconTint="@color/velvet_on_primary"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Large" />
 
-</RelativeLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

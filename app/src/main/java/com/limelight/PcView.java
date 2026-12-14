@@ -19,6 +19,7 @@ import com.limelight.nvstream.wol.WakeOnLanSender;
 import com.limelight.preferences.AddComputerManually;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.QuickStreamProfileDialog;
 import com.limelight.preferences.StreamSettings;
 import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
@@ -28,7 +29,8 @@ import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.UiHelper;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
+
 import android.app.ActivityManager;
 import android.app.Service;
 import android.content.ComponentName;
@@ -49,8 +51,7 @@ import android.view.View.OnClickListener;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemClickListener;
-import android.widget.ImageButton;
-import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.AdapterView.AdapterContextMenuInfo;
 
@@ -59,8 +60,10 @@ import org.xmlpull.v1.XmlPullParserException;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
-public class PcView extends Activity implements AdapterFragmentCallbacks {
-    private RelativeLayout noPcFoundLayout;
+public class PcView extends AppCompatActivity implements AdapterFragmentCallbacks {
+    private View noPcFoundLayout;
+    private TextView velvetProfileSpecs;
+    private TextView pcCountText;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
@@ -137,9 +140,15 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         pcGridAdapter.updateLayoutWithPreferences(this, PreferenceConfiguration.readPreferences(this));
 
         // Setup the list view
-        ImageButton settingsButton = findViewById(R.id.settingsButton);
-        ImageButton addComputerButton = findViewById(R.id.manuallyAddPc);
-        ImageButton helpButton = findViewById(R.id.helpButton);
+        View settingsButton = findViewById(R.id.settingsButton);
+        View addComputerButton = findViewById(R.id.manuallyAddPc);
+        View helpButton = findViewById(R.id.helpButton);
+        View profileBanner = findViewById(R.id.velvetProfileBanner);
+        velvetProfileSpecs = findViewById(R.id.velvetProfileSpecs);
+        pcCountText = findViewById(R.id.pcCountText);
+
+        UiHelper.applyBottomMarginInsets(addComputerButton);
+        refreshProfileBanner();
 
         settingsButton.setOnClickListener(new OnClickListener() {
             @Override
@@ -147,6 +156,19 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 startActivity(new Intent(PcView.this, StreamSettings.class));
             }
         });
+        if (profileBanner != null) {
+            profileBanner.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    QuickStreamProfileDialog.show(PcView.this, new Runnable() {
+                        @Override
+                        public void run() {
+                            refreshProfileBanner();
+                        }
+                    });
+                }
+            });
+        }
         addComputerButton.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -179,7 +201,21 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         else {
             noPcFoundLayout.setVisibility(View.INVISIBLE);
         }
+        updatePcCount();
         pcGridAdapter.notifyDataSetChanged();
+    }
+
+    private void refreshProfileBanner() {
+        if (velvetProfileSpecs != null) {
+            velvetProfileSpecs.setText(UiHelper.formatActiveStreamProfile(this));
+        }
+    }
+
+    private void updatePcCount() {
+        if (pcCountText != null && pcGridAdapter != null) {
+            int count = pcGridAdapter.getCount();
+            pcCountText.setText(count > 0 ? String.valueOf(count) : "");
+        }
     }
 
     @Override
@@ -305,6 +341,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         // Display a decoder crash notification if we've returned after a crash
         UiHelper.showDecoderCrashDialog(this);
+        refreshProfileBanner();
 
         inForeground = true;
         startComputerUpdates();
@@ -701,6 +738,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
                 pcGridAdapter.removeComputer(computer);
                 pcGridAdapter.notifyDataSetChanged();
+                updatePcCount();
 
                 if (pcGridAdapter.getCount() == 0) {
                     // Show the "Discovery in progress" view
@@ -738,6 +776,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }
 
         // Notify the view that the data has changed
+        updatePcCount();
         pcGridAdapter.notifyDataSetChanged();
     }
 

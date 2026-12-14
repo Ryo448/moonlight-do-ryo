@@ -38,6 +38,7 @@ static jmethodID BridgeClSetHdrModeMethod;
 static jmethodID BridgeClRumbleTriggersMethod;
 static jmethodID BridgeClSetMotionEventStateMethod;
 static jmethodID BridgeClSetControllerLEDMethod;
+static jmethodID BridgeClSetCursorShapeMethod;
 static jbyteArray DecodedFrameBuffer;
 static jshortArray DecodedAudioBuffer;
 
@@ -102,6 +103,7 @@ Java_com_limelight_nvstream_jni_MoonBridge_init(JNIEnv *env, jclass clazz) {
     BridgeClRumbleTriggersMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClRumbleTriggers", "(SSS)V");
     BridgeClSetMotionEventStateMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetMotionEventState", "(SBS)V");
     BridgeClSetControllerLEDMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetControllerLED", "(SBBB)V");
+    BridgeClSetCursorShapeMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetCursorShape", "(ZIIIII[B)V");
 }
 
 int BridgeDrSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
@@ -389,6 +391,37 @@ void BridgeClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, u
     }
 }
 
+void BridgeClSetCursorShape(bool visible, uint16_t width, uint16_t height,
+                            int16_t hotspotX, int16_t hotspotY, uint32_t shapeHash,
+                            const uint8_t* rgbaData, uint32_t rgbaLength) {
+    JNIEnv* env = GetThreadEnv();
+
+    jbyteArray rgbaByteArray = NULL;
+    if (rgbaData != NULL && rgbaLength > 0) {
+        rgbaByteArray = (*env)->NewByteArray(env, (jsize)rgbaLength);
+        if (rgbaByteArray == NULL) {
+            if ((*env)->ExceptionCheck(env)) {
+                (*env)->ExceptionClear(env);
+            }
+            return;
+        }
+        (*env)->SetByteArrayRegion(env, rgbaByteArray, 0, (jsize)rgbaLength, (const jbyte*)rgbaData);
+    }
+
+    (*env)->CallStaticVoidMethod(env, GlobalBridgeClass, BridgeClSetCursorShapeMethod,
+                                 (jboolean)(visible ? JNI_TRUE : JNI_FALSE),
+                                 (jint)width, (jint)height,
+                                 (jint)hotspotX, (jint)hotspotY,
+                                 (jint)shapeHash, rgbaByteArray);
+    if (rgbaByteArray != NULL) {
+        (*env)->DeleteLocalRef(env, rgbaByteArray);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        // We will crash here
+        (*JVM)->DetachCurrentThread(JVM);
+    }
+}
+
 void BridgeClLogMessage(const char* format, ...) {
     va_list va;
     va_start(va, format);
@@ -426,6 +459,7 @@ static CONNECTION_LISTENER_CALLBACKS BridgeConnListenerCallbacks = {
         .rumbleTriggers = BridgeClRumbleTriggers,
         .setMotionEventState = BridgeClSetMotionEventState,
         .setControllerLED = BridgeClSetControllerLED,
+        .setCursorShape = BridgeClSetCursorShape,
 };
 
 static bool

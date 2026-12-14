@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/velvet_keyboard_surface"
+    android:orientation="vertical">
+
+    <!-- Subtle top divider separating stream viewport and preview bar -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/velvet_keyboard_outline" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="52dp"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="4dp">
+
+        <ImageButton
+            android:id="@+id/previewHideKeyboardBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/stream_kb_cd_hide"
+            android:focusable="false"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_stream_keyboard" />
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1">
+
+            <!-- Read-only non-clickable 3-line scrollable preview for Instant Input -->
+            <LinearLayout
+                android:id="@+id/previewInstantContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:focusable="false"
+                android:orientation="vertical">
+
+                <com.limelight.ui.ThreeLineScrollView
+                    android:id="@+id/previewInstantScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:descendantFocusability="blocksDescendants"
+                    android:fadeScrollbars="false"
+                    android:focusable="false"
+                    android:overScrollMode="ifContentScrolls"
+                    android:scrollbarStyle="insideOverlay">
+
+                    <TextView
+                        android:id="@+id/previewInstantText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:hint="@string/stream_kb_preview_hint_instant"
+                        android:lineSpacingMultiplier="1.15"
+                        android:longClickable="false"
+                        android:paddingStart="4dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="6dp"
+                        android:textColor="@color/velvet_keyboard_text"
+                        android:textColorHint="@color/velvet_keyboard_text_secondary"
+                        android:textIsSelectable="false"
+                        android:textSize="15.5sp" />
+                </com.limelight.ui.ThreeLineScrollView>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1.5dp"
+                    android:background="@color/velvet_primary" />
+            </LinearLayout>
+
+            <!-- Editable notepad-style preview for Send Full Text mode -->
+            <EditText
+                android:id="@+id/previewComposeEdit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:backgroundTint="@color/velvet_primary"
+                android:fadeScrollbars="false"
+                android:gravity="top|start"
+                android:hint="@string/stream_kb_preview_hint_compose"
+                android:imeOptions="flagNoExtractUi|flagNoFullscreen"
+                android:inputType="textMultiLine|textCapSentences"
+                android:lineSpacingMultiplier="1.15"
+                android:maxLines="3"
+                android:minLines="1"
+                android:overScrollMode="ifContentScrolls"
+                android:paddingStart="4dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="8dp"
+                android:scrollbars="vertical"
+                android:textColor="@color/velvet_keyboard_text"
+                android:textColorHint="@color/velvet_keyboard_text_secondary"
+                android:textSize="15.5sp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <ImageButton
+            android:id="@+id/previewSendBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/stream_kb_cd_send"
+            android:focusable="false"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_velvet_send"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/previewBackspaceBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/stream_kb_cd_backspace"
+            android:focusable="false"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_velvet_backspace"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/previewEnterBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/stream_kb_cd_enter"
+            android:focusable="false"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_velvet_enter"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

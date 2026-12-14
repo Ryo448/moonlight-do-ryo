@@ -1,5 +1,8 @@
 package com.limelight.preferences;
 
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -8,8 +11,6 @@ import android.content.res.Configuration;
 import android.media.MediaCodecInfo;
 import android.os.Build;
 import android.os.Bundle;
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.os.Handler;
 import android.os.Vibrator;
@@ -18,6 +19,7 @@ import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.preference.PreferenceFragment;
+import android.preference.PreferenceGroup;
 import android.preference.PreferenceManager;
 import android.preference.PreferenceScreen;
 import android.util.DisplayMetrics;
@@ -31,7 +33,10 @@ import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ListView;
 import android.widget.TextView;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import com.limelight.LimeLog;
 import com.limelight.PcView;
@@ -42,10 +47,20 @@ import com.limelight.utils.UiHelper;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
-public class StreamSettings extends Activity {
+public class StreamSettings extends AppCompatActivity {
     private PreferenceConfiguration previousPrefs;
     private int previousDisplayPixelCount;
+    private TextView profilePill;
+    private final SharedPreferences.OnSharedPreferenceChangeListener pillListener =
+            new SharedPreferences.OnSharedPreferenceChangeListener() {
+                @Override
+                public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+                    refreshProfilePill();
+                }
+            };
 
     // HACK for Android 9
     static DisplayCutout displayCutoutP;
@@ -71,6 +86,33 @@ public class StreamSettings extends Activity {
         setContentView(R.layout.activity_stream_settings);
 
         UiHelper.notifyNewRootView(this);
+
+        profilePill = findViewById(R.id.settingsProfilePill);
+        View backButton = findViewById(R.id.settingsBackButton);
+        if (backButton != null) {
+            backButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            });
+        }
+        refreshProfilePill();
+        PreferenceManager.getDefaultSharedPreferences(this)
+                .registerOnSharedPreferenceChangeListener(pillListener);
+    }
+
+    @Override
+    protected void onDestroy() {
+        PreferenceManager.getDefaultSharedPreferences(this)
+                .unregisterOnSharedPreferenceChangeListener(pillListener);
+        super.onDestroy();
+    }
+
+    void refreshProfilePill() {
+        if (profilePill != null) {
+            profilePill.setText(UiHelper.formatActiveStreamProfile(this));
+        }
     }
 
     @Override
@@ -131,6 +173,63 @@ public class StreamSettings extends Activity {
         private int nativeResolutionStartIndex = Integer.MAX_VALUE;
         private boolean nativeFramerateShown = false;
         private AlertDialog customResolutionDialog;
+        private final Map<String, CharSequence> baseSummaries = new HashMap<>();
+        private final SharedPreferences.OnSharedPreferenceChangeListener summarySyncListener =
+                new SharedPreferences.OnSharedPreferenceChangeListener() {
+                    @Override
+                    public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+                        if (key != null) {
+                            refreshPreferenceSummary(findPreference(key));
+                            if (PreferenceConfiguration.CUSTOM_RESOLUTION_PREF_STRING.equals(key)) {
+                                refreshPreferenceSummary(findPreference(PreferenceConfiguration.RESOLUTION_PREF_STRING));
+                            }
+                        }
+                    }
+                };
+
+        private void captureAndBindPreferenceSummaries(PreferenceGroup group) {
+            if (group == null) {
+                return;
+            }
+            for (int i = 0; i < group.getPreferenceCount(); i++) {
+                Preference pref = group.getPreference(i);
+                if (pref instanceof PreferenceGroup) {
+                    captureAndBindPreferenceSummaries((PreferenceGroup) pref);
+                } else {
+                    String key = pref.getKey();
+                    if (key != null && !baseSummaries.containsKey(key)) {
+                        baseSummaries.put(key, pref.getSummary());
+                    }
+                    refreshPreferenceSummary(pref);
+                }
+            }
+        }
+
+        private void refreshPreferenceSummary(Preference pref) {
+            if (pref == null || pref.getKey() == null) {
+                return;
+            }
+            CharSequence base = baseSummaries.get(pref.getKey());
+            String baseText = base != null ? base.toString().trim() : "";
+            String currentValue = null;
+
+            if (pref instanceof ListPreference) {
+                CharSequence entry = ((ListPreference) pref).getEntry();
+                if (entry != null) {
+                    currentValue = entry.toString();
+                }
+            } else if (pref instanceof SeekBarPreference) {
+                currentValue = ((SeekBarPreference) pref).getFormattedCurrentValue();
+            }
+
+            if (currentValue != null && !currentValue.isEmpty()) {
+                if (!baseText.isEmpty()) {
+                    pref.setSummary(currentValue + " — " + baseText);
+                } else {
+                    pref.setSummary(currentValue);
+                }
+            }
+        }
 
         private void setValue(String preferenceKey, String value) {
             ListPreference pref = (ListPreference) findPreference(preferenceKey);
@@ -293,7 +392,7 @@ public class StreamSettings extends Activity {
                 heightInput.setSelection(parts[1].length());
             }
 
-            final AlertDialog dialog = new AlertDialog.Builder(getActivity())
+            final AlertDialog dialog = new MaterialAlertDialogBuilder(getActivity())
                     .setTitle(R.string.title_custom_resolution_dialog)
                     .setView(dialogView)
                     .setPositiveButton(android.R.string.ok, null)
@@ -303,7 +402,7 @@ public class StreamSettings extends Activity {
             dialog.setOnShowListener(new DialogInterface.OnShowListener() {
                 @Override
                 public void onShow(DialogInterface dialogInterface) {
-                    final Button positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                    final Button positiveButton = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
                     positiveButton.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -394,9 +493,21 @@ public class StreamSettings extends Activity {
 
         @Override
         public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-            View view = super.onCreateView(inflater, container, savedInstanceState);
-            UiHelper.applyStatusBarPadding(view);
-            return view;
+            return super.onCreateView(inflater, container, savedInstanceState);
+        }
+
+        @Override
+        public void onViewCreated(View view, Bundle savedInstanceState) {
+            super.onViewCreated(view, savedInstanceState);
+            ListView listView = view.findViewById(android.R.id.list);
+            if (listView != null) {
+                listView.setDivider(null);
+                listView.setDividerHeight(0);
+                listView.setClipToPadding(false);
+                int bottomPad = Math.round(24 * getResources().getDisplayMetrics().density);
+                listView.setPadding(0, 0, 0, bottomPad);
+                UiHelper.applyStatusBarPadding(listView);
+            }
         }
 
         @Override
@@ -802,10 +913,33 @@ public class StreamSettings extends Activity {
                     return true;
                 }
             });
+
+            Preference trackpadPref = findPreference(PreferenceConfiguration.TOUCHSCREEN_TRACKPAD_PREF_STRING);
+            if (trackpadPref != null) {
+                trackpadPref.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+                    @Override
+                    public boolean onPreferenceChange(Preference preference, Object newValue) {
+                        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(SettingsFragment.this.getActivity());
+                        PreferenceConfiguration.TouchMode newMode = Boolean.TRUE.equals(newValue)
+                                ? PreferenceConfiguration.TouchMode.TRACKPAD
+                                : PreferenceConfiguration.TouchMode.NATIVE_TOUCH;
+                        prefs.edit().putString(PreferenceConfiguration.TOUCH_MODE_PREF_STRING, newMode.prefValue).apply();
+                        return true;
+                    }
+                });
+            }
+
+            captureAndBindPreferenceSummaries(getPreferenceScreen());
+            PreferenceManager.getDefaultSharedPreferences(getActivity())
+                    .registerOnSharedPreferenceChangeListener(summarySyncListener);
         }
 
         @Override
         public void onDestroy() {
+            if (getActivity() != null) {
+                PreferenceManager.getDefaultSharedPreferences(getActivity())
+                        .unregisterOnSharedPreferenceChangeListener(summarySyncListener);
+            }
             if (customResolutionDialog != null && customResolutionDialog.isShowing()) {
                 customResolutionDialog.dismiss();
             }

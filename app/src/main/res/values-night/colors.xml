@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Velvet Screening Room — Dark Theme (Primary Nocturnal) -->
+    <color name="velvet_background">#120E13</color>
+    <color name="velvet_surface">#120E13</color>
+    <color name="velvet_surface_dim">#0E0A0F</color>
+    <color name="velvet_surface_container_lowest">#0B080C</color>
+    <color name="velvet_surface_container_low">#1A141C</color>
+    <color name="velvet_surface_container">#1E1720</color>
+    <color name="velvet_surface_container_high">#271E2A</color>
+    <color name="velvet_surface_container_highest">#332737</color>
+
+    <color name="velvet_primary">#C84B5B</color>
+    <color name="velvet_primary_text">#F07887</color>
+    <color name="velvet_on_primary">#FFF5F6</color>
+    <color name="velvet_primary_container">#4B1C25</color>
+    <color name="velvet_on_primary_container">#FFE8EC</color>
+    <color name="velvet_primary_container_muted">#F5B5BF</color>
+
+    <color name="velvet_secondary">#D6B8C4</color>
+    <color name="velvet_on_secondary">#3A252E</color>
+    <color name="velvet_secondary_container">#362839</color>
+    <color name="velvet_on_secondary_container">#F5EEF0</color>
+
+    <color name="velvet_tertiary">#E5B887</color>
+    <color name="velvet_on_tertiary">#422B12</color>
+    <color name="velvet_tertiary_container">#3B2B1E</color>
+    <color name="velvet_on_tertiary_container">#F9DFC2</color>
+
+    <color name="velvet_on_surface">#F5EEF0</color>
+    <color name="velvet_on_surface_variant">#C7B8BF</color>
+    <color name="velvet_outline">#665661</color>
+    <color name="velvet_outline_variant">#382C3B</color>
+    <color name="velvet_featured_stroke">#73C84B5B</color>
+
+    <!-- Semantic host & session status tokens -->
+    <color name="velvet_status_online_bg">#3E1A24</color>
+    <color name="velvet_status_online_fg">#FFB3BE</color>
+    <color name="velvet_status_online_dot">#FF788A</color>
+    <color name="velvet_status_online_glow">#38FF788A</color>
+    <color name="velvet_status_pair_bg">#38291F</color>
+    <color name="velvet_status_pair_fg">#F2C9A0</color>
+    <color name="velvet_status_offline_bg">#2E2431</color>
+    <color name="velvet_status_offline_fg">#C7B8BF</color>
+
+    <color name="velvet_error">#FFB4AB</color>
+    <color name="velvet_on_error">#690005</color>
+
+    <color name="velvet_overlay_surface">#D91E1720</color>
+    <color name="velvet_overlay_stroke">#66C7B8BF</color>
+    <color name="velvet_overlay_text">#F5EEF0</color>
+    <color name="velvet_keyboard_surface">#DE1E1720</color>
+    <color name="velvet_keyboard_control">#B8271E2A</color>
+    <color name="velvet_keyboard_selected">#EE59212E</color>
+    <color name="velvet_keyboard_outline">#80B88F9E</color>
+    <color name="velvet_keyboard_text">#F5EEF0</color>
+    <color name="velvet_keyboard_text_secondary">#C7B8BF</color>
+    <color name="velvet_keyboard_active_dot">#FF788A</color>
+    <color name="velvet_keyboard_ripple">#40FFD9DF</color>
+    <color name="velvet_app_scrim_end">#D6120E13</color>
+    <color name="velvet_app_scrim_mid">#66120E13</color>
+</resources>

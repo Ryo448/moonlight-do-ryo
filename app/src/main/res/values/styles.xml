@@ -1,23 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="AppBaseTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/velvet_primary</item>
+        <item name="colorOnPrimary">@color/velvet_on_primary</item>
+        <item name="colorPrimaryContainer">@color/velvet_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/velvet_on_primary_container</item>
 
-    <!--
-        Base application theme, dependent on API level. This theme is replaced
-        by AppBaseTheme from res/values-vXX/styles.xml on newer devices.
+        <item name="colorSecondary">@color/velvet_secondary</item>
+        <item name="colorOnSecondary">@color/velvet_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/velvet_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/velvet_on_secondary_container</item>
 
-    -->
-    <style name="AppBaseTheme" parent="android:Theme">
-        <!--
-            Theme customizations available in newer API levels can go in
-            res/values-vXX/styles.xml, while customizations related to
-            backward-compatibility can go here.
+        <item name="colorTertiary">@color/velvet_tertiary</item>
+        <item name="colorOnTertiary">@color/velvet_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/velvet_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/velvet_on_tertiary_container</item>
 
-        -->
+        <item name="android:colorBackground">@color/velvet_background</item>
+        <item name="colorSurface">@color/velvet_surface</item>
+        <item name="colorSurfaceDim">@color/velvet_surface_dim</item>
+        <item name="colorSurfaceContainerLowest">@color/velvet_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/velvet_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/velvet_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/velvet_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/velvet_surface_container_highest</item>
+
+        <item name="colorOnSurface">@color/velvet_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/velvet_on_surface_variant</item>
+        <item name="colorOutline">@color/velvet_outline</item>
+        <item name="colorOutlineVariant">@color/velvet_outline_variant</item>
+        <item name="colorError">@color/velvet_error</item>
+        <item name="colorOnError">@color/velvet_on_error</item>
+
+        <item name="android:windowBackground">@color/velvet_background</item>
+        <item name="android:textColorPrimary">@color/velvet_on_surface</item>
+        <item name="android:textColorSecondary">@color/velvet_on_surface_variant</item>
+        <item name="colorAccent">@color/velvet_primary</item>
+        <item name="colorControlActivated">@color/velvet_primary</item>
+
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.MoonlightVelvet.MaterialAlertDialog</item>
+        <item name="android:alertDialogTheme">@style/ThemeOverlay.MoonlightVelvet.AlertDialog</item>
+
+        <!-- Framework Preference styling for StreamSettings -->
+        <item name="android:preferenceCategoryStyle">@style/VelvetPreferenceCategory</item>
+        <item name="android:preferenceStyle">@style/VelvetPreference</item>
+        <item name="android:checkBoxPreferenceStyle">@style/VelvetCheckBoxPreference</item>
+        <item name="android:dialogPreferenceStyle">@style/VelvetDialogPreference</item>
+        <item name="android:listSeparatorTextViewStyle">@style/VelvetListSeparator</item>
     </style>
 
-    <!-- Application theme. -->
     <style name="AppTheme" parent="AppBaseTheme">
-        <!-- All customizations that are NOT specific to a particular API-level can go here. -->
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
     </style>
@@ -27,11 +59,85 @@
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 
-    <!-- Stream activity theme -->
     <style name="StreamTheme" parent="StreamBaseTheme">
-        <!-- All customizations that are NOT specific to a particular API-level can go here. -->
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
     </style>
 
+    <!-- Dialog theme overlays -->
+    <style name="ThemeOverlay.MoonlightVelvet.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/velvet_surface_container_high</item>
+        <item name="colorSurfaceContainerHigh">@color/velvet_surface_container_high</item>
+        <item name="colorPrimary">@color/velvet_primary_text</item>
+        <item name="colorOnSurface">@color/velvet_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/velvet_on_surface_variant</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.MoonlightVelvet.Dialog</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.MoonlightVelvet.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.MoonlightVelvet.DialogButton.Muted</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.MoonlightVelvet.DialogButton.Muted</item>
+    </style>
+
+    <style name="ShapeAppearance.MoonlightVelvet.Dialog" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
+        <item name="cornerSize">@dimen/velvet_radius_dialog</item>
+    </style>
+
+    <style name="Widget.MoonlightVelvet.DialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/velvet_primary_text</item>
+    </style>
+
+    <style name="Widget.MoonlightVelvet.DialogButton.Muted" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/velvet_on_surface_variant</item>
+    </style>
+
+    <style name="Widget.MoonlightVelvet.ChoiceChip" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/velvet_chip_bg</item>
+        <item name="chipStrokeColor">@color/velvet_chip_stroke</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="android:textColor">@color/velvet_chip_text</item>
+        <item name="chipCornerRadius">12dp</item>
+        <item name="chipMinTouchTargetSize">48dp</item>
+        <item name="chipIconVisible">false</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="android:checkable">true</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="ThemeOverlay.MoonlightVelvet.AlertDialog" parent="Theme.Material3.DayNight.Dialog.Alert">
+        <item name="colorPrimary">@color/velvet_primary_text</item>
+        <item name="colorAccent">@color/velvet_primary_text</item>
+        <item name="colorSurface">@color/velvet_surface_container_high</item>
+        <item name="android:windowBackground">@drawable/bg_velvet_dialog</item>
+        <item name="android:textColorPrimary">@color/velvet_on_surface</item>
+        <item name="android:textColorSecondary">@color/velvet_on_surface_variant</item>
+        <item name="android:textColorAlertDialogListItem">@color/velvet_on_surface</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.MoonlightVelvet.DialogButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.MoonlightVelvet.DialogButton.Muted</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Widget.MoonlightVelvet.DialogButton.Muted</item>
+    </style>
+
+    <!-- Framework Preference Styles -->
+    <style name="VelvetPreferenceCategory">
+        <item name="android:layout">@layout/preference_category_velvet</item>
+        <item name="android:selectable">false</item>
+        <item name="android:shouldDisableView">false</item>
+    </style>
+
+    <style name="VelvetPreference">
+        <item name="android:layout">@layout/preference_item_velvet</item>
+    </style>
+
+    <style name="VelvetCheckBoxPreference">
+        <item name="android:layout">@layout/preference_item_velvet</item>
+        <item name="android:widgetLayout">@layout/preference_widget_switch_velvet</item>
+    </style>
+
+    <style name="VelvetDialogPreference">
+        <item name="android:layout">@layout/preference_item_velvet</item>
+        <item name="android:positiveButtonText">@android:string/ok</item>
+        <item name="android:negativeButtonText">@android:string/cancel</item>
+    </style>
+
+    <style name="VelvetListSeparator" parent="@android:style/Widget.TextView">
+        <item name="android:textColor">@color/velvet_primary_text</item>
+    </style>
 </resources>

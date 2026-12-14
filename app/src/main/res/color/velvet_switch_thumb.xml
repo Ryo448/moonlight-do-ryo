@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/velvet_on_primary" android:state_checked="true" android:state_enabled="true" />
+    <item android:color="@color/velvet_surface_container_low" android:state_checked="true" android:state_enabled="false" />
+    <item android:color="@color/velvet_on_surface_variant" android:state_enabled="true" />
+    <item android:color="@color/velvet_outline" />
+</selector>

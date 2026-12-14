@@ -23,6 +23,82 @@ public class PreferenceConfiguration {
         LEFT
     }
 
+    public enum TouchMode {
+        TRACKPAD("trackpad"),
+        DIRECT_TOUCH("direct"),
+        NATIVE_TOUCH("native");
+
+        public final String prefValue;
+
+        TouchMode(String prefValue) {
+            this.prefValue = prefValue;
+        }
+
+        public static TouchMode fromPrefValue(String value) {
+            if ("direct".equals(value)) {
+                return DIRECT_TOUCH;
+            }
+            if ("native".equals(value)) {
+                return NATIVE_TOUCH;
+            }
+            return TRACKPAD;
+        }
+    }
+
+    public enum KeyboardTriggerMode {
+        THREE_FINGERS("three_fingers"),
+        FLOATING_BUTTON("floating_button");
+
+        public final String prefValue;
+
+        KeyboardTriggerMode(String prefValue) {
+            this.prefValue = prefValue;
+        }
+
+        public static KeyboardTriggerMode fromPrefValue(String value) {
+            if ("floating_button".equals(value)) {
+                return FLOATING_BUTTON;
+            }
+            return THREE_FINGERS;
+        }
+    }
+
+    public enum KeyboardInputMode {
+        INSTANT("instant"),
+        COMPOSE("compose");
+
+        public final String prefValue;
+
+        KeyboardInputMode(String prefValue) {
+            this.prefValue = prefValue;
+        }
+
+        public static KeyboardInputMode fromPrefValue(String value) {
+            if ("compose".equals(value)) {
+                return COMPOSE;
+            }
+            return INSTANT;
+        }
+    }
+
+    public enum KeyboardOrientation {
+        LANDSCAPE("landscape"),
+        PORTRAIT("portrait");
+
+        public final String prefValue;
+
+        KeyboardOrientation(String prefValue) {
+            this.prefValue = prefValue;
+        }
+
+        public static KeyboardOrientation fromPrefValue(String value) {
+            if ("portrait".equals(value)) {
+                return PORTRAIT;
+            }
+            return LANDSCAPE;
+        }
+    }
+
     private static final String LEGACY_RES_FPS_PREF_STRING = "list_resolution_fps";
     private static final String LEGACY_ENABLE_51_SURROUND_PREF_STRING = "checkbox_51_surround";
 
@@ -65,7 +141,12 @@ public class PreferenceConfiguration {
     private static final String VIBRATE_FALLBACK_PREF_STRING = "checkbox_vibrate_fallback";
     private static final String VIBRATE_FALLBACK_STRENGTH_PREF_STRING = "seekbar_vibrate_fallback_strength";
     private static final String FLIP_FACE_BUTTONS_PREF_STRING = "checkbox_flip_face_buttons";
-    private static final String TOUCHSCREEN_TRACKPAD_PREF_STRING = "checkbox_touchscreen_trackpad";
+    static final String TOUCHSCREEN_TRACKPAD_PREF_STRING = "checkbox_touchscreen_trackpad";
+    public static final String TOUCH_MODE_PREF_STRING = "velvet_touch_mode";
+    public static final String KEYBOARD_TRIGGER_MODE_PREF_STRING = "velvet_keyboard_trigger_mode";
+    public static final String KEYBOARD_INPUT_MODE_PREF_STRING = "velvet_keyboard_input_mode";
+    public static final String KEYBOARD_LOCK_TOUCH_PREF_STRING = "velvet_keyboard_lock_touch";
+    public static final String KEYBOARD_ORIENTATION_PREF_STRING = "velvet_keyboard_orientation";
     private static final String LATENCY_TOAST_PREF_STRING = "checkbox_enable_post_stream_toast";
     private static final String FRAME_PACING_PREF_STRING = "frame_pacing";
     private static final String ABSOLUTE_MOUSE_MODE_PREF_STRING = "checkbox_absolute_mouse_mode";
@@ -176,6 +257,11 @@ public class PreferenceConfiguration {
     public boolean vibrateFallbackToDevice;
     public int vibrateFallbackToDeviceStrength;
     public boolean touchscreenTrackpad;
+    public TouchMode touchMode;
+    public KeyboardTriggerMode keyboardTriggerMode;
+    public KeyboardInputMode keyboardInputMode;
+    public boolean lockTouchWhileTyping;
+    public KeyboardOrientation keyboardOrientation;
     public MoonBridge.AudioConfiguration audioConfiguration;
     public int framePacing;
     public boolean absoluteMouseMode;
@@ -508,6 +594,42 @@ public class PreferenceConfiguration {
         prefs.edit().putString(LANGUAGE_PREF_STRING, DEFAULT_LANGUAGE).apply();
     }
 
+    public static void writeTouchMode(Context context, TouchMode mode) {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.edit()
+                .putString(TOUCH_MODE_PREF_STRING, mode.prefValue)
+                .putBoolean(TOUCHSCREEN_TRACKPAD_PREF_STRING, mode == TouchMode.TRACKPAD)
+                .apply();
+    }
+
+    public static void writeKeyboardTriggerMode(Context context, KeyboardTriggerMode mode) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putString(KEYBOARD_TRIGGER_MODE_PREF_STRING, mode.prefValue)
+                .apply();
+    }
+
+    public static void writeKeyboardInputMode(Context context, KeyboardInputMode mode) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putString(KEYBOARD_INPUT_MODE_PREF_STRING, mode.prefValue)
+                .apply();
+    }
+
+    public static void writeKeyboardLockTouch(Context context, boolean locked) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putBoolean(KEYBOARD_LOCK_TOUCH_PREF_STRING, locked)
+                .apply();
+    }
+
+    public static void writeKeyboardOrientation(Context context, KeyboardOrientation orientation) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putString(KEYBOARD_ORIENTATION_PREF_STRING, orientation.prefValue)
+                .apply();
+    }
+
     public static boolean isShieldAtvFirmwareWithBrokenHdr() {
         // This particular Shield TV firmware crashes when using HDR
         // https://www.nvidia.com/en-us/geforce/forums/notifications/comment/155192/
@@ -674,7 +796,20 @@ public class PreferenceConfiguration {
         config.vibrateFallbackToDevice = prefs.getBoolean(VIBRATE_FALLBACK_PREF_STRING, DEFAULT_VIBRATE_FALLBACK);
         config.vibrateFallbackToDeviceStrength = prefs.getInt(VIBRATE_FALLBACK_STRENGTH_PREF_STRING, DEFAULT_VIBRATE_FALLBACK_STRENGTH);
         config.flipFaceButtons = prefs.getBoolean(FLIP_FACE_BUTTONS_PREF_STRING, DEFAULT_FLIP_FACE_BUTTONS);
-        config.touchscreenTrackpad = prefs.getBoolean(TOUCHSCREEN_TRACKPAD_PREF_STRING, DEFAULT_TOUCHSCREEN_TRACKPAD);
+        if (prefs.contains(TOUCH_MODE_PREF_STRING)) {
+            config.touchMode = TouchMode.fromPrefValue(prefs.getString(TOUCH_MODE_PREF_STRING, TouchMode.TRACKPAD.prefValue));
+            config.touchscreenTrackpad = (config.touchMode == TouchMode.TRACKPAD);
+        } else {
+            config.touchscreenTrackpad = prefs.getBoolean(TOUCHSCREEN_TRACKPAD_PREF_STRING, DEFAULT_TOUCHSCREEN_TRACKPAD);
+            config.touchMode = config.touchscreenTrackpad ? TouchMode.TRACKPAD : TouchMode.NATIVE_TOUCH;
+        }
+        config.keyboardTriggerMode = KeyboardTriggerMode.fromPrefValue(
+                prefs.getString(KEYBOARD_TRIGGER_MODE_PREF_STRING, KeyboardTriggerMode.THREE_FINGERS.prefValue));
+        config.keyboardInputMode = KeyboardInputMode.fromPrefValue(
+                prefs.getString(KEYBOARD_INPUT_MODE_PREF_STRING, KeyboardInputMode.INSTANT.prefValue));
+        config.lockTouchWhileTyping = prefs.getBoolean(KEYBOARD_LOCK_TOUCH_PREF_STRING, false);
+        config.keyboardOrientation = KeyboardOrientation.fromPrefValue(
+                prefs.getString(KEYBOARD_ORIENTATION_PREF_STRING, KeyboardOrientation.LANDSCAPE.prefValue));
         config.enableLatencyToast = prefs.getBoolean(LATENCY_TOAST_PREF_STRING, DEFAULT_LATENCY_TOAST);
         config.absoluteMouseMode = prefs.getBoolean(ABSOLUTE_MOUSE_MODE_PREF_STRING, DEFAULT_ABSOLUTE_MOUSE_MODE);
         config.enableAudioFx = prefs.getBoolean(ENABLE_AUDIO_FX_PREF_STRING, DEFAULT_ENABLE_AUDIO_FX);

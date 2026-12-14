@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingLeft="24dp"
-    android:paddingRight="24dp"
+    android:paddingStart="24dp"
     android:paddingTop="16dp"
+    android:paddingEnd="24dp"
     android:paddingBottom="8dp">
 
     <LinearLayout
@@ -14,67 +15,76 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <LinearLayout
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:hint="@string/custom_resolution_width"
+            app:boxCornerRadiusBottomEnd="12dp"
+            app:boxCornerRadiusBottomStart="12dp"
+            app:boxCornerRadiusTopEnd="12dp"
+            app:boxCornerRadiusTopStart="12dp"
+            app:boxStrokeColor="@color/velvet_primary"
+            app:hintTextColor="@color/velvet_primary_text">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/custom_resolution_width"
-                android:textAppearance="?android:attr/textAppearanceSmall" />
-
-            <EditText
+            <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/customResolutionWidth"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:fontFamily="monospace"
                 android:hint="1920"
                 android:imeOptions="actionNext"
                 android:inputType="number"
                 android:maxLength="4"
-                android:singleLine="true" />
-        </LinearLayout>
+                android:singleLine="true"
+                android:textColor="@color/velvet_on_surface" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
-            android:paddingTop="16dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="×"
-            android:textAppearance="?android:attr/textAppearanceMedium" />
+            android:textColor="@color/velvet_on_surface_variant"
+            android:textSize="20sp"
+            android:textStyle="bold" />
 
-        <LinearLayout
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:hint="@string/custom_resolution_height"
+            app:boxCornerRadiusBottomEnd="12dp"
+            app:boxCornerRadiusBottomStart="12dp"
+            app:boxCornerRadiusTopEnd="12dp"
+            app:boxCornerRadiusTopStart="12dp"
+            app:boxStrokeColor="@color/velvet_primary"
+            app:hintTextColor="@color/velvet_primary_text">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/custom_resolution_height"
-                android:textAppearance="?android:attr/textAppearanceSmall" />
-
-            <EditText
+            <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/customResolutionHeight"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:fontFamily="monospace"
                 android:hint="1080"
                 android:imeOptions="actionDone"
                 android:inputType="number"
                 android:maxLength="4"
-                android:singleLine="true" />
-        </LinearLayout>
+                android:singleLine="true"
+                android:textColor="@color/velvet_on_surface" />
+        </com.google.android.material.textfield.TextInputLayout>
     </LinearLayout>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="12dp"
+        android:lineSpacingMultiplier="1.2"
         android:text="@string/custom_resolution_hint"
-        android:textAppearance="?android:attr/textAppearanceSmall" />
+        android:textColor="@color/velvet_on_surface_variant"
+        android:textSize="13sp" />
 
 </LinearLayout>

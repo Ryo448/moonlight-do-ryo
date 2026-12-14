@@ -338,4 +338,40 @@
     <string name="analogscroll_none">None (both sticks move the mouse)</string>
     <string name="analogscroll_right">Right analog stick</string>
     <string name="analogscroll_left">Left analog stick</string>
+
+    <!-- Velvet Screening Room UI -->
+    <string name="velvet_brand_title">Velvet</string>
+    <string name="velvet_ready_to_stream">Ready to stream</string>
+    <string name="velvet_ready_short">Ready</string>
+    <string name="velvet_section_computers">Your computers</string>
+    <string name="velvet_add_pc_fab">Add PC</string>
+    <string name="velvet_status_online_paired">Online · Paired</string>
+    <string name="velvet_status_unpaired">Unpaired</string>
+    <string name="velvet_status_offline">Offline</string>
+    <string name="velvet_status_searching">Checking…</string>
+    <string name="velvet_action_open_library">Open library</string>
+    <string name="velvet_action_pair">Pair</string>
+    <string name="velvet_action_options">Options</string>
+    <string name="velvet_subtitle_pairing_pending">Tap to pair with PIN</string>
+    <string name="velvet_subtitle_offline_hint">Offline · Hold for Wake-on-LAN</string>
+    <string name="velvet_subtitle_searching_hint">Checking connection…</string>
+    <string name="velvet_empty_subtitle">Make sure Sunshine or GeForce Experience is running on your PC, or add it manually.</string>
+    <string name="velvet_add_pc_helper">Enter your PC\'s local IP address or hostname (optional :port)</string>
+    <string name="velvet_add_pc_submit">Add computer</string>
+    <string name="velvet_apps_running">Session active</string>
+    <string name="velvet_apps_count_one">1 app</string>
+    <string name="velvet_apps_count_many">%1$d apps</string>
+    <string name="velvet_cd_back">Navigate up</string>
+    <string name="velvet_cd_settings">Streaming settings</string>
+    <string name="velvet_cd_help">Setup guide</string>
+    <string name="velvet_cd_add_pc">Add computer manually</string>
+    <string name="velvet_cd_profile_banner">Active stream profile. Tap to adjust resolution, FPS, and bitrate.</string>
+    <string name="velvet_running_badge">Playing</string>
+    <string name="velvet_settings_title">Streaming Settings</string>
+    <string name="velvet_quick_profile_title">Stream profile</string>
+    <string name="velvet_quick_resolution_section">Resolution</string>
+    <string name="velvet_quick_use_custom_resolution">Use custom resolution</string>
+    <string name="velvet_quick_fps_section">Frame rate</string>
+    <string name="velvet_quick_bitrate_section">Video bitrate</string>
+    <string name="velvet_quick_save">Apply</string>
 </resources>

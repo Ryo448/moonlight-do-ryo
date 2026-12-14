@@ -1,31 +1,139 @@
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    tools:context=".AppView" >
+    android:background="@color/velvet_background"
+    android:orientation="vertical"
+    tools:context=".AppView">
+
+    <!-- Material 3 Top App Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/velvet_topbar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/velvet_space_lg"
+        android:paddingEnd="@dimen/velvet_space_lg">
+
+        <ImageButton
+            android:id="@+id/appBackButton"
+            android:layout_width="@dimen/velvet_touch_target"
+            android:layout_height="@dimen/velvet_touch_target"
+            android:background="@drawable/bg_velvet_icon_tonal"
+            android:contentDescription="@string/velvet_cd_back"
+            android:padding="12dp"
+            android:preferKeepClear="true"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_velvet_back" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/appListText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:preferKeepClear="true"
+                android:textColor="@color/velvet_on_surface"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                tools:text="RYO-DESKTOP" />
+
+            <TextView
+                android:id="@+id/appListSubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/velvet_on_surface_variant"
+                android:textSize="12.5sp"
+                tools:text="14 aplicativos" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/appSettingsButton"
+            android:layout_width="@dimen/velvet_touch_target"
+            android:layout_height="@dimen/velvet_touch_target"
+            android:background="@drawable/bg_velvet_icon_tonal"
+            android:contentDescription="@string/velvet_cd_settings"
+            android:padding="12dp"
+            android:preferKeepClear="true"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_velvet_settings" />
+    </LinearLayout>
+
+    <!-- Compact Velvet Live Signal Strip -->
+    <LinearLayout
+        android:id="@+id/appProfileBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/velvet_space_lg"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="@dimen/velvet_space_lg"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_velvet_banner"
+        android:clickable="true"
+        android:contentDescription="@string/velvet_cd_profile_banner"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="44dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp">
+
+        <View
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/bg_velvet_pulse_dot" />
+
+        <TextView
+            android:id="@+id/appBannerStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/velvet_ready_short"
+            android:textColor="@color/velvet_primary_container_muted"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/appProfileSpecs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:textColor="@color/velvet_on_primary_container"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            tools:text="1080p · 60fps · 20 Mbps" />
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_velvet_tune" />
+    </LinearLayout>
 
     <FrameLayout
         android:id="@+id/appFragmentContainer"
-        android:layout_width="fill_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:layout_alignParentLeft="true"
-        android:layout_alignParentStart="true"
-        android:layout_alignParentRight="true"
-        android:layout_alignParentEnd="true"
-        android:layout_alignParentBottom="true"
-        android:layout_below="@+id/appListText"/>
-    
-    <TextView
-        android:id="@+id/appListText"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_centerHorizontal="true"
-        android:layout_alignParentTop="true"
-        android:gravity="center"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
-        android:preferKeepClear="true"
-        android:textSize="28sp"/>
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
-</RelativeLayout>
+</LinearLayout>

@@ -263,3 +263,13 @@ Java_com_limelight_nvstream_jni_MoonBridge_guessControllerHasShareButton(JNIEnv 
     // Xbox Elite and DualSense Edge controllers have paddles
     return SDL_IsJoystickXboxSeriesX(vendorId, productId);
 }
+
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_getHostFeatureFlags(JNIEnv *env, jclass clazz) {
+    return (jint)LiGetHostFeatureFlags();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_sendLocalCursorMode(JNIEnv *env, jclass clazz, jboolean enabled) {
+    return (jint)LiSendLocalCursorMode(enabled != JNI_FALSE);
+}

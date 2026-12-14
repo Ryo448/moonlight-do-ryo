@@ -104,7 +104,10 @@ public class NativeTouchContext {
          * Pointer class instantiated in ACTION_DOWN, ACTION_POINTER_DOWN Condition.
          */
         public Pointer(MotionEvent event) {
-            int pointerIndex = event.getActionIndex(); //get the pointerIndex triggers DOWN event.
+            this(event, event.getActionIndex());
+        }
+
+        public Pointer(MotionEvent event, int pointerIndex) {
             this.pointerId = event.getPointerId(pointerIndex); // get pointerId
             event.getPointerCoords(pointerIndex, this.initialCoords);// Fill in initial coords.
             event.getPointerCoords(pointerIndex, this.latestCoords);// Fill in latest coords.
@@ -124,7 +127,7 @@ public class NativeTouchContext {
             this.previousCoords.y = this.latestCoords.y;
             event.getPointerCoords(pointerIndex, this.latestCoords); // update latestCoords from MotionEvent.
 
-            if(POINTER_VELOCITY_FACTOR == 1.0f) {
+            if(!ENABLE_ENHANCED_TOUCH || POINTER_VELOCITY_FACTOR == 1.0f) {
                 this.latestRelativeCoords.x = this.latestCoords.x;
                 this.latestRelativeCoords.y = this.latestCoords.y;
             }
@@ -166,7 +169,9 @@ public class NativeTouchContext {
          */
         private void checkIfPointerLeaveInitialZone() {
             if (!this.pointerLeftInitialZone) {
-                if (Math.abs(this.latestCoords.x - this.initialCoords.x) > INTIAL_ZONE_PIXELS || Math.abs(this.latestCoords.y - this.initialCoords.y) > INTIAL_ZONE_PIXELS) {
+                float dx = this.latestCoords.x - this.initialCoords.x;
+                float dy = this.latestCoords.y - this.initialCoords.y;
+                if (dx * dx + dy * dy > INTIAL_ZONE_PIXELS * INTIAL_ZONE_PIXELS) {
                         this.pointerLeftInitialZone = true; //Flips pointerLeftInitialZone to true when pointer moves out of flat region.
                 }
             }
@@ -200,7 +205,7 @@ public class NativeTouchContext {
 
         public float[] XYCoordSelector(){
                 //to judge whether pointer located on enhanced touch zone by its initial coords.
-            if (this.withinEnhancedTouchZone()) return new float[] {this.latestRelativeCoords.x,this.latestRelativeCoords.y};
+            if (ENABLE_ENHANCED_TOUCH && this.withinEnhancedTouchZone()) return new float[] {this.latestRelativeCoords.x,this.latestRelativeCoords.y};
             else return new float[] {this.latestCoords.x,this.latestCoords.y};
         }
 

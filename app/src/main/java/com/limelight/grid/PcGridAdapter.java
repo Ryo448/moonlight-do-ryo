@@ -6,6 +6,9 @@ import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
+
+import com.google.android.material.card.MaterialCardView;
 import com.limelight.PcView;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
@@ -48,46 +51,134 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         return itemList.remove(computer);
     }
 
+    private String resolveAddressLabel(ComputerDetails details) {
+        if (details.activeAddress != null) {
+            return details.activeAddress.address;
+        }
+        if (details.localAddress != null) {
+            return details.localAddress.address;
+        }
+        if (details.manualAddress != null) {
+            return details.manualAddress.address;
+        }
+        if (details.remoteAddress != null) {
+            return details.remoteAddress.address;
+        }
+        return null;
+    }
+
     @Override
     public void populateView(View parentView, ImageView imgView, ProgressBar prgView, TextView txtView, ImageView overlayView, PcView.ComputerObject obj) {
-        imgView.setImageResource(R.drawable.ic_computer);
-        if (obj.details.state == ComputerDetails.State.ONLINE) {
+        ComputerDetails details = obj.details;
+        MaterialCardView card = parentView instanceof MaterialCardView
+                ? (MaterialCardView) parentView
+                : parentView.findViewById(R.id.pc_card);
+        View iconContainer = parentView.findViewById(R.id.pc_icon_container);
+        TextView subtitleView = parentView.findViewById(R.id.pc_subtitle);
+        View statusChip = parentView.findViewById(R.id.pc_status_chip);
+        View statusDot = parentView.findViewById(R.id.pc_status_dot);
+        TextView statusText = parentView.findViewById(R.id.pc_status_text);
+        TextView actionPill = parentView.findViewById(R.id.pc_action_pill);
+
+        txtView.setText(details.name);
+        String address = resolveAddressLabel(details);
+
+        if (details.state == ComputerDetails.State.ONLINE &&
+                details.pairState == PairingManager.PairState.PAIRED) {
+            card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.velvet_surface_container_high));
+            card.setStrokeColor(ContextCompat.getColor(context, R.color.velvet_featured_stroke));
+            iconContainer.setBackgroundResource(R.drawable.bg_velvet_tile_online);
+            imgView.setImageResource(R.drawable.ic_velvet_computer);
+            imgView.setVisibility(View.VISIBLE);
             imgView.setAlpha(1.0f);
-        }
-        else {
-            imgView.setAlpha(0.4f);
-        }
-
-        if (obj.details.state == ComputerDetails.State.UNKNOWN) {
-            prgView.setVisibility(View.VISIBLE);
-        }
-        else {
+            overlayView.setVisibility(View.GONE);
             prgView.setVisibility(View.INVISIBLE);
-        }
 
-        txtView.setText(obj.details.name);
-        if (obj.details.state == ComputerDetails.State.ONLINE) {
-            txtView.setAlpha(1.0f);
-        }
-        else {
-            txtView.setAlpha(0.4f);
-        }
+            txtView.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_surface));
+            if (details.runningGameId != 0) {
+                subtitleView.setText(address != null
+                        ? address + " · " + context.getString(R.string.velvet_apps_running)
+                        : context.getString(R.string.velvet_apps_running));
+            } else {
+                subtitleView.setText(address != null ? address : context.getString(R.string.velvet_status_online_paired));
+            }
 
-        if (obj.details.state == ComputerDetails.State.OFFLINE) {
-            overlayView.setImageResource(R.drawable.ic_pc_offline);
-            overlayView.setAlpha(0.4f);
-            overlayView.setVisibility(View.VISIBLE);
+            statusChip.setBackgroundResource(R.drawable.bg_velvet_pill_online);
+            statusDot.setVisibility(View.VISIBLE);
+            statusText.setText(R.string.velvet_status_online_paired);
+            statusText.setTextColor(ContextCompat.getColor(context, R.color.velvet_status_online_fg));
+
+            actionPill.setVisibility(View.VISIBLE);
+            actionPill.setBackgroundResource(R.drawable.bg_velvet_action_filled);
+            actionPill.setText(R.string.velvet_action_open_library);
+            actionPill.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_primary));
         }
-        // We must check if the status is exactly online and unpaired
-        // to avoid colliding with the loading spinner when status is unknown
-        else if (obj.details.state == ComputerDetails.State.ONLINE &&
-                obj.details.pairState == PairingManager.PairState.NOT_PAIRED) {
-            overlayView.setImageResource(R.drawable.ic_lock);
+        else if (details.state == ComputerDetails.State.ONLINE &&
+                details.pairState == PairingManager.PairState.NOT_PAIRED) {
+            card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.velvet_surface_container));
+            card.setStrokeColor(ContextCompat.getColor(context, R.color.velvet_outline_variant));
+            iconContainer.setBackgroundResource(R.drawable.bg_velvet_tile_pair);
+            imgView.setVisibility(View.INVISIBLE);
+            overlayView.setImageResource(R.drawable.ic_velvet_lock);
             overlayView.setAlpha(1.0f);
             overlayView.setVisibility(View.VISIBLE);
+            prgView.setVisibility(View.INVISIBLE);
+
+            txtView.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_surface));
+            subtitleView.setText(address != null
+                    ? address + " · " + context.getString(R.string.velvet_subtitle_pairing_pending)
+                    : context.getString(R.string.velvet_subtitle_pairing_pending));
+
+            statusChip.setBackgroundResource(R.drawable.bg_velvet_pill_pair);
+            statusDot.setVisibility(View.GONE);
+            statusText.setText(R.string.velvet_status_unpaired);
+            statusText.setTextColor(ContextCompat.getColor(context, R.color.velvet_status_pair_fg));
+
+            actionPill.setVisibility(View.VISIBLE);
+            actionPill.setBackgroundResource(R.drawable.bg_velvet_action_tonal);
+            actionPill.setText(R.string.velvet_action_pair);
+            actionPill.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_surface));
+        }
+        else if (details.state == ComputerDetails.State.UNKNOWN) {
+            card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.velvet_surface_container));
+            card.setStrokeColor(ContextCompat.getColor(context, R.color.velvet_outline_variant));
+            iconContainer.setBackgroundResource(R.drawable.bg_velvet_tile_offline);
+            imgView.setVisibility(View.INVISIBLE);
+            overlayView.setVisibility(View.GONE);
+            prgView.setVisibility(View.VISIBLE);
+
+            txtView.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_surface));
+            subtitleView.setText(address != null ? address : context.getString(R.string.velvet_subtitle_searching_hint));
+
+            statusChip.setBackgroundResource(R.drawable.bg_velvet_pill_offline);
+            statusDot.setVisibility(View.GONE);
+            statusText.setText(R.string.velvet_status_searching);
+            statusText.setTextColor(ContextCompat.getColor(context, R.color.velvet_status_offline_fg));
+
+            actionPill.setVisibility(View.GONE);
         }
         else {
-            overlayView.setVisibility(View.GONE);
+            card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.velvet_surface_container_low));
+            card.setStrokeColor(ContextCompat.getColor(context, R.color.velvet_outline_variant));
+            iconContainer.setBackgroundResource(R.drawable.bg_velvet_tile_offline);
+            imgView.setVisibility(View.INVISIBLE);
+            overlayView.setImageResource(R.drawable.ic_velvet_offline);
+            overlayView.setAlpha(0.85f);
+            overlayView.setVisibility(View.VISIBLE);
+            prgView.setVisibility(View.INVISIBLE);
+
+            txtView.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_surface_variant));
+            subtitleView.setText(R.string.velvet_subtitle_offline_hint);
+
+            statusChip.setBackgroundResource(R.drawable.bg_velvet_pill_offline);
+            statusDot.setVisibility(View.GONE);
+            statusText.setText(R.string.velvet_status_offline);
+            statusText.setTextColor(ContextCompat.getColor(context, R.color.velvet_status_offline_fg));
+
+            actionPill.setVisibility(View.VISIBLE);
+            actionPill.setBackgroundResource(R.drawable.bg_velvet_action_tonal);
+            actionPill.setText(R.string.velvet_action_options);
+            actionPill.setTextColor(ContextCompat.getColor(context, R.color.velvet_on_surface_variant));
         }
     }
 }
