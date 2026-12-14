@@ -129,6 +129,22 @@ public class MoonBridge {
     public static final int LI_FF_PEN_TOUCH_EVENTS        = 0x01;
     public static final int LI_FF_CONTROLLER_TOUCH_EVENTS = 0x02;
     public static final int LI_FF_VELVET_LOCAL_CURSOR     = 0x00010000;
+    public static final int LI_FF_VELVET_MULTI_TOUCH      = 0x00020000;
+
+    public static final byte LI_TOUCH_FRAME_KIND_MOVE       = 0x01;
+    public static final byte LI_TOUCH_FRAME_KIND_TRANSITION = 0x02;
+    public static final byte LI_TOUCH_FRAME_KIND_CANCEL_ALL = 0x03;
+
+    public static final byte LI_TOUCH_CONTACT_STATE_DOWN        = 0x01;
+    public static final byte LI_TOUCH_CONTACT_STATE_MOVE        = 0x02;
+    public static final byte LI_TOUCH_CONTACT_STATE_UP          = 0x04;
+    public static final byte LI_TOUCH_CONTACT_STATE_CANCEL      = 0x08;
+    public static final byte LI_TOUCH_CONTACT_STATE_HOVER       = 0x10;
+    public static final byte LI_TOUCH_CONTACT_STATE_HOVER_LEAVE = 0x20;
+    public static final byte LI_TOUCH_CONTACT_FLAG_HAS_PRESSURE = 0x40;
+    public static final byte LI_TOUCH_CONTACT_FLAG_HAS_AREA     = (byte)0x80;
+
+    public static final int LI_TOUCH_FRAME_MAX_CONTACTS = 10;
 
     private static AudioRenderer audioRenderer;
     private static VideoDecoderRenderer videoRenderer;
@@ -382,6 +398,11 @@ public class MoonBridge {
 
     public static native int sendTouchEvent(byte eventType, int pointerId, float x, float y, float pressure,
                                             float contactAreaMajor, float contactAreaMinor, short rotation);
+
+    public static native int sendTouchFrame(byte frameKind, int generation, int timestampUs, int contactCount,
+                                            int[] pointerIds, byte[] states, short[] rotations,
+                                            float[] xs, float[] ys, float[] pressures,
+                                            float[] areaMajors, float[] areaMinors);
 
     public static native int sendPenEvent(byte eventType, byte toolType, byte penButtons, float x, float y,
                                           float pressure, float contactAreaMajor, float contactAreaMinor,

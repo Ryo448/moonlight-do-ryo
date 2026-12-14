@@ -1,330 +1,351 @@
 package com.limelight.binding.input.touch;
 
 import android.view.MotionEvent;
-import android.util.Log;
-import android.content.res.Resources;
-import android.util.DisplayMetrics;
-
-import java.util.ArrayList;
-import java.util.Iterator;
-
-class ScreenUtils {
-    public static float getScreenWidth() {
-        DisplayMetrics displayMetrics = Resources.getSystem().getDisplayMetrics();
-        return displayMetrics.widthPixels;
-    }
-
-    public static float getScreenHeight() {
-        DisplayMetrics displayMetrics = Resources.getSystem().getDisplayMetrics();
-        return displayMetrics.heightPixels;
-    }
-}
-
 
 /**
- * Pointer oriented class
+ * Pure-Java touch coordinate context for Native Multi-Touch mode.
  *
- *
- *  to store additional pointer info updated from Android MotionEvent object
- *  (stored in NativeTouchContext.Pointer instance).
- *  Provides some methods to manipulate pointer coordinates (enhanced touch) before sending to Sunshine server,
+ * Separates raw stream-normalized coordinates from transmitted coordinates,
+ * computes zoom- and video-rect-aware boundaries via {@link SurfaceGeometry},
+ * and applies a continuous, monotonic enhanced-touch mapping curve.
  */
 public class NativeTouchContext {
     /**
-     * Defines a (2*INTIAL_ZONE_PIXELS)^2 square flat region for long press jitter elimination.
-     * Config read from prefConfig in Game class
+     * Radial jitter flat region around initial contact in viewport pixels.
+     * Configured from prefConfig in Game.
      */
     public static float INTIAL_ZONE_PIXELS = 0f;
 
     /**
-     * Set true to send relative(manipulated) coords to Sunshine server.
-     * Config read from prefConfig in Game class
+     * Enable enhanced touch remapping in the configured side of the video.
      */
     public static boolean ENABLE_ENHANCED_TOUCH = true;
 
     /**
-     * 1 means enhanced-touch zone on the right side, -1 on the left side.
-     * Config read from prefConfig in Game class
+     * 1 means enhanced-touch zone on the right side of the visible video, -1 on the left side.
      */
     public static int ENHANCED_TOUCH_ON_RIGHT = 1;
 
     /**
-     * Defines where to divide native-touch & enchanced-touch zones,
-     * < 0.5f means divide from a point on the left, >0.5f means right.
-     * Config read from prefConfig in Game class
+     * Fraction [0, 1] dividing normal and enhanced touch zones across the visible video width.
      */
     public static float ENHANCED_TOUCH_ZONE_DIVIDER = 0.5f;
 
     /**
-     * Factor to scale pointer velocity within enhanced touch zone,
-     * Config read from prefConfig in Game class
+     * Gain factor (> 1.0 applies continuous non-saturating boost; 1.0 is direct 1:1).
      */
     public static float POINTER_VELOCITY_FACTOR = 1.0f;
 
     /**
-     * Fixed horizontal velocity (in pixels) within enhanced touch zone
-     * Config read from prefConfig in Game class
+     * Snapshot of StreamView and StreamZoomController geometry for pure coordinate transforms.
      */
-    // public static float POINTER_FIXED_X_VELOCITY = 8f;
+    public static final class SurfaceGeometry {
+        public final float streamWidth;
+        public final float streamHeight;
+        public final boolean viewIsStreamView;
+        public final float streamLeft;
+        public final float streamTop;
+        public final float pivotX;
+        public final float pivotY;
+        public final float scaleX;
+        public final float scaleY;
+        public final float translationX;
+        public final float translationY;
+        public final float viewportWidth;
+        public final float viewportHeight;
 
-    /**
-     * Object to store, update info & manipulate coordinates for each pointer.
-     * An ArrayList of NativeTouchContext.Pointer instances is created in Game Class for all active pointers.
-     */
-    public static class Pointer{
-        /**
-         * poinerId, not pointerIndex.
-         * Use pointerId because it's consistent during the whole pointer lifecycle.
-         */
-        private int pointerId;
-
-        /**
-         * Use MotionEvent.PointerCoords from Android SDK to store coordinates.
-         */
-        private MotionEvent.PointerCoords initialCoords = new MotionEvent.PointerCoords(); //First contact coords of a pointer.
-        private MotionEvent.PointerCoords latestCoords = new MotionEvent.PointerCoords(); //Latest coords of a pointer updated from MotionEvent provided by Android System.
-        private MotionEvent.PointerCoords previousCoords = new MotionEvent.PointerCoords(); // previous Coords of a pointer. will be updated in updatePointerCoords().
-        private MotionEvent.PointerCoords latestRelativeCoords = new MotionEvent.PointerCoords(); // Coords to replace native ones from Android MotionEvents, for manipulating touch control.
-        private MotionEvent.PointerCoords previousRelativeCoords = new MotionEvent.PointerCoords(); // Coords to replace native ones from Android MotionEvents, for manipulating touch control.
-
-        /**
-         * DeltaX & DeltaY between to 2 onTouch() callbacks.
-         */
-        private float velocityX;
-        private float velocityY;
-
-
-        /**
-         * Flipped to true when pointer moves out of (2*INTIAL_ZONE_PIXELS)^2 square flat region.
-         */
-        private boolean pointerLeftInitialZone = false;
-
-        /**
-         * Constructor for NativeTouchContext.Pointer.
-         * Pointer class instantiated in ACTION_DOWN, ACTION_POINTER_DOWN Condition.
-         */
-        public Pointer(MotionEvent event) {
-            this(event, event.getActionIndex());
+        public SurfaceGeometry(float streamWidth, float streamHeight) {
+            this(streamWidth, streamHeight, true, 0f, 0f,
+                    streamWidth * 0.5f, streamHeight * 0.5f,
+                    1f, 1f, 0f, 0f, streamWidth, streamHeight);
         }
 
-        public Pointer(MotionEvent event, int pointerIndex) {
-            this.pointerId = event.getPointerId(pointerIndex); // get pointerId
-            event.getPointerCoords(pointerIndex, this.initialCoords);// Fill in initial coords.
-            event.getPointerCoords(pointerIndex, this.latestCoords);// Fill in latest coords.
-            //if(POINTER_VELOCITY_FACTOR != 1.0f){
-            this.latestRelativeCoords.x = this.latestCoords.x;
-            this.latestRelativeCoords.y = this.latestCoords.y;
-        }
-        public int getPointerId(){
-            return this.pointerId;
+        public SurfaceGeometry(float streamWidth, float streamHeight, boolean viewIsStreamView,
+                               float streamLeft, float streamTop, float pivotX, float pivotY,
+                               float scaleX, float scaleY, float translationX, float translationY,
+                               float viewportWidth, float viewportHeight) {
+            this.streamWidth = streamWidth;
+            this.streamHeight = streamHeight;
+            this.viewIsStreamView = viewIsStreamView;
+            this.streamLeft = streamLeft;
+            this.streamTop = streamTop;
+            this.pivotX = pivotX;
+            this.pivotY = pivotY;
+            this.scaleX = Math.max(0.01f, scaleX);
+            this.scaleY = Math.max(0.01f, scaleY);
+            this.translationX = translationX;
+            this.translationY = translationY;
+            this.viewportWidth = viewportWidth;
+            this.viewportHeight = viewportHeight;
         }
 
-        /**
-         * Update native coordinates, relative coordinates & velocity for Pointer instance
-         */
-        public void updatePointerCoords(MotionEvent event, int pointerIndex){
-            this.previousCoords.x = this.latestCoords.x; // assign x, y coords to this.previousCoords only. Other attributes can be ignored.
-            this.previousCoords.y = this.latestCoords.y;
-            event.getPointerCoords(pointerIndex, this.latestCoords); // update latestCoords from MotionEvent.
-
-            if(!ENABLE_ENHANCED_TOUCH || POINTER_VELOCITY_FACTOR == 1.0f) {
-                this.latestRelativeCoords.x = this.latestCoords.x;
-                this.latestRelativeCoords.y = this.latestCoords.y;
+        public void mapRawToStreamNormalized(float rawX, float rawY, float[] outXY) {
+            if (streamWidth <= 0f || streamHeight <= 0f) {
+                outXY[0] = 0f;
+                outXY[1] = 0f;
+                return;
             }
-            else this.updateRelativeCoords();
-
-            // 固定X速率模式，该模式下仍可用POINTER_VELOCITY_FACTOR调整Y的速率
-            // if(POINTER_FIXED_X_VELOCITY != 0f)  this.updateRelativeCoordsFixedXVelocity();
-
-            if(INTIAL_ZONE_PIXELS > 0f) this.flattenLongPressJitter();
-            // Log.d("INTIAL_ZONE_PIXELS", ""+INTIAL_ZONE_PIXELS);
+            float localX = rawX;
+            float localY = rawY;
+            if (!viewIsStreamView) {
+                localX = (rawX - streamLeft - translationX - pivotX) / scaleX + pivotX;
+                localY = (rawY - streamTop - translationY - pivotY) / scaleY + pivotY;
+            }
+            outXY[0] = clamp01(localX / streamWidth);
+            outXY[1] = clamp01(localY / streamHeight);
         }
 
-        /**
-         * Update relative coordinates with velocity scaled by POINTER_VELOCITY_FACTOR
-         */
-        private void updateRelativeCoords(){
-            this.velocityX = this.latestCoords.x - this.previousCoords.x;
-            this.velocityY = this.latestCoords.y - this.previousCoords.y;
-            this.previousRelativeCoords.x = this.latestRelativeCoords.x;
-            this.previousRelativeCoords.y = this.latestRelativeCoords.y;
-            this.latestRelativeCoords.x = this.previousRelativeCoords.x + this.velocityX * POINTER_VELOCITY_FACTOR;
-            this.latestRelativeCoords.y = this.previousRelativeCoords.y + this.velocityY * POINTER_VELOCITY_FACTOR;
+        public float rawDeltaToViewportPixels(float dxRaw, float dyRaw) {
+            if (viewIsStreamView) {
+                return (float) Math.hypot(dxRaw * scaleX, dyRaw * scaleY);
+            }
+            return (float) Math.hypot(dxRaw, dyRaw);
         }
 
-        /**
-         * Update relative coordinates with fixed X velocity
-         */
-        /* private void updateRelativeCoordsFixedXVelocity(){
-            this.velocityX = this.latestCoords.x - this.previousCoords.x;
-            this.velocityY = this.latestCoords.y - this.previousCoords.y;
-            this.previousRelativeCoords.x = this.latestRelativeCoords.x;
-            this.previousRelativeCoords.y = this.latestRelativeCoords.y;
-            this.latestRelativeCoords.x = this.previousRelativeCoords.x + Math.signum(this.velocityX) * POINTER_FIXED_X_VELOCITY;
-            this.latestRelativeCoords.y = this.previousRelativeCoords.y + this.velocityY * POINTER_VELOCITY_FACTOR;
-        } */
+        public void getVisibleNormalizedBounds(float[] outBounds4) {
+            outBounds4[0] = 0f;
+            outBounds4[1] = 0f;
+            outBounds4[2] = 1f;
+            outBounds4[3] = 1f;
+            if (viewportWidth <= 0f || viewportHeight <= 0f || streamWidth <= 0f || streamHeight <= 0f) {
+                return;
+            }
+            float left = (-streamLeft - translationX - pivotX) / scaleX + pivotX;
+            float right = (viewportWidth - streamLeft - translationX - pivotX) / scaleX + pivotX;
+            float top = (-streamTop - translationY - pivotY) / scaleY + pivotY;
+            float bottom = (viewportHeight - streamTop - translationY - pivotY) / scaleY + pivotY;
 
-        /**
-         * Judge whether this pointer leaves (2*INTIAL_ZONE_PIXELS)^2 square flat region
-         */
-        private void checkIfPointerLeaveInitialZone() {
-            if (!this.pointerLeftInitialZone) {
-                float dx = this.latestCoords.x - this.initialCoords.x;
-                float dy = this.latestCoords.y - this.initialCoords.y;
-                if (dx * dx + dy * dy > INTIAL_ZONE_PIXELS * INTIAL_ZONE_PIXELS) {
-                        this.pointerLeftInitialZone = true; //Flips pointerLeftInitialZone to true when pointer moves out of flat region.
-                }
+            float minX = clamp01(left / streamWidth);
+            float maxX = clamp01(right / streamWidth);
+            float minY = clamp01(top / streamHeight);
+            float maxY = clamp01(bottom / streamHeight);
+
+            if (maxX > minX + 1e-4f) {
+                outBounds4[0] = minX;
+                outBounds4[2] = maxX;
+            }
+            if (maxY > minY + 1e-4f) {
+                outBounds4[1] = minY;
+                outBounds4[3] = maxY;
             }
         }
-
-        /**
-         * Resets latest coords (both native & relative) to initial coords if pointer doesn't leave flat region.
-         */
-        private void flattenLongPressJitter(){
-            this.checkIfPointerLeaveInitialZone();
-            // Log.d("INTIAL_ZONE_PIXELS", ""+INTIAL_ZONE_PIXELS);
-            if(!this.pointerLeftInitialZone){
-                this.latestCoords.x = this.initialCoords.x;
-                this.latestCoords.y = this.initialCoords.y;
-                this.latestRelativeCoords.x = this.initialCoords.x;
-                this.latestRelativeCoords.y = this.initialCoords.y;
-                // Log.d("pointerLeftInitialZone", ""+pointerLeftInitialZone);
-            }
-        }
-
-        /**
-         * Judge whether pointer's coords should be manipulated based on its initial coords (first contact location)
-         * Only Supports horizontal split (left and right) for now.
-         */
-        private boolean withinEnhancedTouchZone ()
-        {
-            // float[] normalizedCoords = new float[] {pointerIntialCoords[0]/ScreenUtils.getScreenWidth(), pointerIntialCoords[1]/ScreenUtils.getScreenHeight()};
-            float normalizedX = this.initialCoords.x/ScreenUtils.getScreenWidth();
-            return normalizedX * ENHANCED_TOUCH_ON_RIGHT > ENHANCED_TOUCH_ZONE_DIVIDER * ENHANCED_TOUCH_ON_RIGHT;
-        }
-
-        public float[] XYCoordSelector(){
-                //to judge whether pointer located on enhanced touch zone by its initial coords.
-            if (ENABLE_ENHANCED_TOUCH && this.withinEnhancedTouchZone()) return new float[] {this.latestRelativeCoords.x,this.latestRelativeCoords.y};
-            else return new float[] {this.latestCoords.x,this.latestCoords.y};
-        }
-
-        public float getInitialX(){
-            return this.initialCoords.x;
-        }
-
-        public float getPointerNormalizedInitialX(){
-            return this.initialCoords.x / ScreenUtils.getScreenWidth();
-        }
-
-        public float getInitialY(){
-            return this.initialCoords.y;
-        }
-
-        public float getPointerNormalizedInitialY(){
-            return this.initialCoords.y / ScreenUtils.getScreenHeight();
-        }
-
-        public float getLatestX(){
-            return this.latestCoords.x;
-        }
-
-
-        public float getLatestY(){
-            return this.latestCoords.y;
-        }
-        public float getLatestRelativeX(){
-            return this.latestRelativeCoords.x;
-        }
-
-        public float getLatestRelativeY(){
-            return this.latestRelativeCoords.y;
-        }
-
-
-        public float getPointerNormalizedLatestX(){
-            return this.latestCoords.x / ScreenUtils.getScreenWidth();
-        }
-
-        public float getPointerNormalizedLatestY(){
-            return this.latestCoords.y / ScreenUtils.getScreenHeight();
-        }
-
-        public void printPointerInitialCoords(){
-            Log.d("Initial Coords","Pointer " + this.pointerId + " Coords: X " + this.getInitialX() + " Y " +this.getInitialY());
-        }
-        public void printPointerLatestCoords(){
-            Log.d("Latest Coords","Pointer " + this.pointerId + " Coords: X " + this.getLatestX() + " Y " +this.getLatestY());
-        }
-        public void printPointerCoordSnapshot(){
-            Log.d("Pointer " + this.pointerId, " InitialCoords:" + "[" + this.getInitialX() + ", " + this.getInitialY() + "]" + " LatestCoords:" + "[" + this.getLatestX() + ", " + this.getLatestY() + "]");
-        }
-
-
     }
 
+    public static class Pointer {
+        private final int pointerId;
 
+        private float initialRawViewX;
+        private float initialRawViewY;
+        private float latestRawViewX;
+        private float latestRawViewY;
 
+        private float initialRawNormX;
+        private float initialRawNormY;
+        private float latestRawNormX;
+        private float latestRawNormY;
 
-    /**
-     * The Game class defines an ArrayList for all instances all active pointers.
-     * While iterating pointer info in Game class with pointerIndex in ACTION_MOVE condition,
-     * this method is called to access additional pointer info from the list by finding a pointerId match,
-     * and decides whether the pointer's coords should be manipulated.
-     */
-    /* public static float[] selectCoordsForPointer(MotionEvent event, int pointerIndex, ArrayList<NativeTouchContext.Pointer> nativeTouchPointers){
-        float selectedX = 0f;
-        float selectedY = 0f;
-        for (NativeTouchContext.Pointer pointer : nativeTouchPointers) {
-            if (event.getPointerId(pointerIndex) == pointer.getPointerId()) {
-                if(ENABLE_ENHANCED_TOUCH) {
-                    //to judge whether pointer located on enhanced touch zone by its initial coords.
-                    if (isEnhancedTouchZone(new float[] {pointer.getInitialX(), pointer.getInitialY()})) {
-                        selectedX = pointer.getLatestRelativeX();
-                        selectedY = pointer.getLatestRelativeY();
+        private float exitRawNormX;
+        private float exitRawNormY;
+
+        private float transmittedNormX;
+        private float transmittedNormY;
+
+        private final boolean inEnhancedZone;
+        private boolean pointerLeftInitialZone;
+
+        private final float[] tmpNorm = new float[2];
+        private final float[] tmpVisBounds = new float[4];
+
+        public Pointer(MotionEvent event, int pointerIndex, SurfaceGeometry geometry) {
+            this(event.getPointerId(pointerIndex),
+                    event.getX(pointerIndex),
+                    event.getY(pointerIndex),
+                    geometry);
+        }
+
+        public Pointer(int pointerId, float rawViewX, float rawViewY, SurfaceGeometry geometry) {
+            this.pointerId = pointerId;
+            this.initialRawViewX = rawViewX;
+            this.initialRawViewY = rawViewY;
+            this.latestRawViewX = rawViewX;
+            this.latestRawViewY = rawViewY;
+
+            geometry.mapRawToStreamNormalized(rawViewX, rawViewY, tmpNorm);
+            this.initialRawNormX = tmpNorm[0];
+            this.initialRawNormY = tmpNorm[1];
+            this.latestRawNormX = tmpNorm[0];
+            this.latestRawNormY = tmpNorm[1];
+            this.exitRawNormX = tmpNorm[0];
+            this.exitRawNormY = tmpNorm[1];
+            this.transmittedNormX = tmpNorm[0];
+            this.transmittedNormY = tmpNorm[1];
+
+            geometry.getVisibleNormalizedBounds(tmpVisBounds);
+            float visWidth = Math.max(1e-5f, tmpVisBounds[2] - tmpVisBounds[0]);
+            float visFracX = clamp01((this.initialRawNormX - tmpVisBounds[0]) / visWidth);
+            this.inEnhancedZone = (visFracX - ENHANCED_TOUCH_ZONE_DIVIDER) * ENHANCED_TOUCH_ON_RIGHT > 0f;
+            this.pointerLeftInitialZone = (INTIAL_ZONE_PIXELS <= 0f);
+        }
+
+        public int getPointerId() {
+            return pointerId;
+        }
+
+        public float getInitialRawNormX() {
+            return initialRawNormX;
+        }
+
+        public float getInitialRawNormY() {
+            return initialRawNormY;
+        }
+
+        public float getLatestRawNormX() {
+            return latestRawNormX;
+        }
+
+        public float getLatestRawNormY() {
+            return latestRawNormY;
+        }
+
+        public float getTransmittedNormX() {
+            return transmittedNormX;
+        }
+
+        public float getTransmittedNormY() {
+            return transmittedNormY;
+        }
+
+        public boolean isInEnhancedZone() {
+            return inEnhancedZone;
+        }
+
+        public boolean hasLeftInitialZone() {
+            return pointerLeftInitialZone;
+        }
+
+        public void updateCoords(float rawViewX, float rawViewY, SurfaceGeometry geometry) {
+            this.latestRawViewX = rawViewX;
+            this.latestRawViewY = rawViewY;
+
+            geometry.mapRawToStreamNormalized(rawViewX, rawViewY, tmpNorm);
+            this.latestRawNormX = tmpNorm[0];
+            this.latestRawNormY = tmpNorm[1];
+
+            if (!pointerLeftInitialZone) {
+                float distPx = geometry.rawDeltaToViewportPixels(
+                        rawViewX - initialRawViewX,
+                        rawViewY - initialRawViewY);
+                if (INTIAL_ZONE_PIXELS <= 0f || distPx > INTIAL_ZONE_PIXELS) {
+                    pointerLeftInitialZone = true;
+                    if (INTIAL_ZONE_PIXELS > 0f && distPx > 1e-6f) {
+                        float frac = INTIAL_ZONE_PIXELS / distPx;
+                        float exitViewX = initialRawViewX + (rawViewX - initialRawViewX) * frac;
+                        float exitViewY = initialRawViewY + (rawViewY - initialRawViewY) * frac;
+                        geometry.mapRawToStreamNormalized(exitViewX, exitViewY, tmpNorm);
+                        exitRawNormX = tmpNorm[0];
+                        exitRawNormY = tmpNorm[1];
+                    } else {
+                        exitRawNormX = initialRawNormX;
+                        exitRawNormY = initialRawNormY;
                     }
-                    else{
-                        selectedX = pointer.getLatestX();
-                        selectedY = pointer.getLatestY();
-                    }
+                } else {
+                    transmittedNormX = initialRawNormX;
+                    transmittedNormY = initialRawNormY;
+                    return;
                 }
-                else{
-                    selectedX = pointer.getLatestX();
-                    selectedY = pointer.getLatestY();
-                }
-                break;
             }
-        }
-        return new float[] {selectedX, selectedY};
-    } */
 
-
-    /**
-     * Safely remove Pointer instance from a List in ACTION_POINTER_UP or ACTION_UP condition
-     */
-    /* public static void safelyRemovePointerFromList(MotionEvent event, ArrayList<NativeTouchContext.Pointer> nativeTouchPointers){
-        Iterator<Pointer> iterator = nativeTouchPointers.iterator(); //safely remove pointer handler by iterator.
-        while (iterator.hasNext()){
-            NativeTouchContext.Pointer pointer = iterator.next();
-            if (event.getPointerId(event.getActionIndex()) == pointer.getPointerId()) {
-                iterator.remove(); // immediately break when we get a pointerId match
-                break;
+            if (!ENABLE_ENHANCED_TOUCH || !inEnhancedZone || Math.abs(POINTER_VELOCITY_FACTOR - 1.0f) < 1e-4f) {
+                // Direct 1:1 mapping for 100% gain or touches outside enhanced zone
+                transmittedNormX = latestRawNormX;
+                transmittedNormY = latestRawNormY;
+                return;
             }
-        }
-    } */
 
-    /**
-     * Update 1 specific Pointer instance in a List in ACTION_MOVE.
-     */
-     /* public static void updatePointerInList(MotionEvent event,int pointerIndex, ArrayList<NativeTouchContext.Pointer> nativeTouchPointers) {
-        for (NativeTouchContext.Pointer pointer : nativeTouchPointers) {
-            if (pointer.getPointerId() == event.getPointerId(pointerIndex)) {
-                pointer.updatePointerCoords(event, pointerIndex);
-                // handler.doesPointerLeaveInitialZone();
-                // Log.d("NativeTouchCoordHandler", "Pointer Left Initial Zone: " + handler.doesPointerLeaveInitialZone());
-                // pointer.printPointerCoordSnapshot();
-                break; // immediately break when we get a pointerId match (this method update 1 pointer in the list)
+            if (POINTER_VELOCITY_FACTOR < 1.0f) {
+                float gain = Math.max(0.05f, POINTER_VELOCITY_FACTOR);
+                transmittedNormX = clamp01(initialRawNormX + (latestRawNormX - exitRawNormX) * gain);
+                transmittedNormY = clamp01(initialRawNormY + (latestRawNormY - exitRawNormY) * gain);
+                return;
             }
+
+            // Continuous, monotonic boosted mapping from gesture origin inside visible video bounds:
+            // f(t) = (g * t) / (1 + (g - 1) * t), with f(0)=0, f'(0)=g, f(1)=1.
+            geometry.getVisibleNormalizedBounds(tmpVisBounds);
+            float minX = tmpVisBounds[0];
+            float minY = tmpVisBounds[1];
+            float maxX = tmpVisBounds[2];
+            float maxY = tmpVisBounds[3];
+
+            float ox = clamp(exitRawNormX, minX, maxX);
+            float oy = clamp(exitRawNormY, minY, maxY);
+            float ax = clamp(initialRawNormX, minX, maxX);
+            float ay = clamp(initialRawNormY, minY, maxY);
+            float rx = clamp(latestRawNormX, minX, maxX);
+            float ry = clamp(latestRawNormY, minY, maxY);
+
+            float dx = rx - ox;
+            float dy = ry - oy;
+            float dist = (float) Math.hypot(dx, dy);
+            if (dist <= 1e-6f) {
+                transmittedNormX = ax;
+                transmittedNormY = ay;
+                return;
+            }
+
+            float ux = dx / dist;
+            float uy = dy / dist;
+            float rRaw = rayDistanceToBox(ox, oy, ux, uy, minX, minY, maxX, maxY);
+            float rOut = rayDistanceToBox(ax, ay, ux, uy, minX, minY, maxX, maxY);
+            if (rRaw <= 1e-6f || rOut <= 1e-6f) {
+                transmittedNormX = rx;
+                transmittedNormY = ry;
+                return;
+            }
+
+            float t = clamp01(dist / rRaw);
+            float gain = POINTER_VELOCITY_FACTOR;
+            float f = (gain * t) / (1.0f + (gain - 1.0f) * t);
+            transmittedNormX = clamp01(ax + ux * (f * rOut));
+            transmittedNormY = clamp01(ay + uy * (f * rOut));
         }
-    } */
+
+        public void getTransmittedNormalizedXY(float[] outXY) {
+            outXY[0] = transmittedNormX;
+            outXY[1] = transmittedNormY;
+        }
+    }
+
+    static float rayDistanceToBox(float ox, float oy, float ux, float uy,
+                                float minX, float minY, float maxX, float maxY) {
+        float tMax = Float.POSITIVE_INFINITY;
+        if (ux > 1e-6f) {
+            tMax = Math.min(tMax, (maxX - ox) / ux);
+        } else if (ux < -1e-6f) {
+            tMax = Math.min(tMax, (minX - ox) / ux);
+        }
+        if (uy > 1e-6f) {
+            tMax = Math.min(tMax, (maxY - oy) / uy);
+        } else if (uy < -1e-6f) {
+            tMax = Math.min(tMax, (minY - oy) / uy);
+        }
+        if (!Float.isFinite(tMax) || tMax < 0f) {
+            return 0f;
+        }
+        return tMax;
+    }
+
+    static float clamp01(float value) {
+        if (!Float.isFinite(value)) {
+            return 0f;
+        }
+        return Math.max(0f, Math.min(1f, value));
+    }
+
+    static float clamp(float value, float min, float max) {
+        if (!Float.isFinite(value)) {
+            return min;
+        }
+        return Math.max(min, Math.min(max, value));
+    }
 }

@@ -538,6 +538,23 @@ public class NvConnection {
         }
     }
 
+    public boolean isMultiTouchFrameSupported() {
+        return !isMonkey && (MoonBridge.getHostFeatureFlags() & MoonBridge.LI_FF_VELVET_MULTI_TOUCH) != 0;
+    }
+
+    public int sendTouchFrame(byte frameKind, int generation, int timestampUs, int contactCount,
+                              int[] pointerIds, byte[] states, short[] rotations,
+                              float[] xs, float[] ys, float[] pressures,
+                              float[] areaMajors, float[] areaMinors) {
+        if (!isMonkey) {
+            return MoonBridge.sendTouchFrame(frameKind, generation, timestampUs, contactCount,
+                    pointerIds, states, rotations, xs, ys, pressures, areaMajors, areaMinors);
+        }
+        else {
+            return MoonBridge.LI_ERR_UNSUPPORTED;
+        }
+    }
+
     public int sendPenEvent(byte eventType, byte toolType, byte penButtons, float x, float y,
                             float pressureOrDistance, float contactAreaMajor, float contactAreaMinor,
                             short rotation, byte tilt) {

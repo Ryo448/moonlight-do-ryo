@@ -9,6 +9,7 @@ import com.limelight.binding.input.capture.InputCaptureManager;
 import com.limelight.binding.input.capture.InputCaptureProvider;
 import com.limelight.binding.input.touch.AbsoluteTouchContext;
 import com.limelight.binding.input.touch.NativeTouchContext;
+import com.limelight.binding.input.touch.NativeTouchFrameDispatcher;
 import com.limelight.binding.input.touch.RelativeTouchContext;
 import com.limelight.binding.input.driver.UsbDriverService;
 import com.limelight.binding.input.evdev.EvdevListener;
@@ -73,6 +74,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.Rational;
 import android.util.Log;
 import android.view.Display;
@@ -203,7 +205,35 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private WifiManager.WifiLock highPerfWifiLock;
     private WifiManager.WifiLock lowLatencyWifiLock;
-    private Map<Integer, NativeTouchContext.Pointer> nativeTouchPointerMap = new HashMap<>();
+    private final NativeTouchFrameDispatcher nativeTouchDispatcher = new NativeTouchFrameDispatcher(new NativeTouchFrameDispatcher.TouchSink() {
+        @Override
+        public boolean isMultiTouchFrameSupported() {
+            return conn != null && connected && conn.isMultiTouchFrameSupported();
+        }
+
+        @Override
+        public int sendTouchFrame(byte frameKind, int generation, int timestampUs, int contactCount,
+                                  int[] pointerIds, byte[] states, short[] rotations,
+                                  float[] xs, float[] ys, float[] pressures,
+                                  float[] areaMajors, float[] areaMinors) {
+            if (conn == null || !connected) {
+                return MoonBridge.LI_ERR_UNSUPPORTED;
+            }
+            return conn.sendTouchFrame(frameKind, generation, timestampUs, contactCount,
+                    pointerIds, states, rotations, xs, ys, pressures, areaMajors, areaMinors);
+        }
+
+        @Override
+        public int sendLegacyTouchEvent(byte eventType, int pointerId, float x, float y,
+                                        float pressureOrDistance, float contactAreaMajor,
+                                        float contactAreaMinor, short rotation) {
+            if (conn == null || !connected) {
+                return MoonBridge.LI_ERR_UNSUPPORTED;
+            }
+            return conn.sendTouchEvent(eventType, pointerId, x, y, pressureOrDistance,
+                    contactAreaMajor, contactAreaMinor, rotation);
+        }
+    });
 
     private boolean connectedToUsbDriverService = false;
     private ServiceConnection usbDriverServiceConnection = new ServiceConnection() {
@@ -976,6 +1006,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // With Android native pointer capture, capture is lost when focus is lost,
         // so it must be requested again when focus is regained.
         inputCaptureProvider.onWindowFocusChanged(hasFocus);
+
+        if (!hasFocus) {
+            cancelActiveNativeTouches(true);
+        }
     }
 
     private boolean isRefreshRateEqualMatch(float refreshRate) {
@@ -1321,6 +1355,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onPause() {
         disableLocalCursorMode();
+        cancelActiveNativeTouches(true);
 
         if (isFinishing()) {
             // Stop any further input device notifications before we lose focus (and pointer capture)
@@ -1951,12 +1986,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         if (prefConfig.touchMode == PreferenceConfiguration.TouchMode.NATIVE_TOUCH &&
                 mode != PreferenceConfiguration.TouchMode.NATIVE_TOUCH) {
-            nativeTouchPointerMap.clear();
-            if (conn != null && connected) {
-                conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
-                        0, 0, 0, 0, 0,
-                        MoonBridge.LI_ROT_UNKNOWN);
-            }
+            cancelActiveNativeTouches(true);
         }
 
         PreferenceConfiguration.writeTouchMode(this, mode);
@@ -2336,26 +2366,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
 
-    private float[] getStreamViewRelativeNormalizedXY(View view, MotionEvent event, int pointerIndex, boolean useNativeTouchContext) {
-        float normalizedX;
-        float normalizedY;
-        if (useNativeTouchContext) {
-            // Coords are replaced by NativeTouchContext here.
-            NativeTouchContext.Pointer pointer = nativeTouchPointerMap.get(event.getPointerId(pointerIndex));
-            if (pointer != null) {
-                float targetCoords[] = pointer.XYCoordSelector(); // decides to passthrough or manipulate coords.
-                normalizedX = targetCoords[0];
-                normalizedY = targetCoords[1];
-            }
-            else {
-                normalizedX = event.getX(pointerIndex);
-                normalizedY = event.getY(pointerIndex);
-            }
-        }
-        else {
-            normalizedX = event.getX(pointerIndex);
-            normalizedY = event.getY(pointerIndex);
-        }
+    private float[] getStreamViewRelativeNormalizedXY(View view, MotionEvent event, int pointerIndex, boolean unused) {
+        float normalizedX = event.getX(pointerIndex);
+        float normalizedY = event.getY(pointerIndex);
 
         if (streamView.getWidth() <= 0 || streamView.getHeight() <= 0) {
             return new float[] { 0.0f, 0.0f };
@@ -2555,84 +2568,72 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
-    private boolean sendTouchEventForPointer(View view, MotionEvent event, byte eventType, int pointerIndex) {
-        float[] normalizedCoords = getStreamViewRelativeNormalizedXY(view, event, pointerIndex, true); //normalized Coords就是坐标占长或宽的比例，最小0，最大1
-        float[] normalizedContactArea = getStreamViewNormalizedContactArea(event, pointerIndex);
-        return conn.sendTouchEvent(eventType, event.getPointerId(pointerIndex),
-                normalizedCoords[0], normalizedCoords[1],
-                getPressureOrDistance(event, pointerIndex),
-                normalizedContactArea[0], normalizedContactArea[1],
-                getRotationDegrees(event, pointerIndex)) != MoonBridge.LI_ERR_UNSUPPORTED;
+    private NativeTouchContext.SurfaceGeometry buildTouchSurfaceGeometry(View view) {
+        if (streamView == null) {
+            return new NativeTouchContext.SurfaceGeometry(
+                    view != null ? view.getWidth() : 0f,
+                    view != null ? view.getHeight() : 0f);
+        }
+        View parentView = (streamView.getParent() instanceof View) ? (View) streamView.getParent() : null;
+        float viewportWidth = parentView != null && parentView.getWidth() > 0
+                ? parentView.getWidth()
+                : (view != null ? view.getWidth() : streamView.getWidth());
+        float viewportHeight = parentView != null && parentView.getHeight() > 0
+                ? parentView.getHeight()
+                : (view != null ? view.getHeight() : streamView.getHeight());
+        return new NativeTouchContext.SurfaceGeometry(
+                streamView.getWidth(),
+                streamView.getHeight(),
+                view == streamView,
+                streamView.getLeft(),
+                streamView.getTop(),
+                streamView.getPivotX(),
+                streamView.getPivotY(),
+                streamView.getScaleX(),
+                streamView.getScaleY(),
+                streamView.getTranslationX(),
+                streamView.getTranslationY(),
+                viewportWidth,
+                viewportHeight);
+    }
+
+    private void cancelActiveNativeTouches(boolean sendToHost) {
+        if (sendToHost && conn != null && connected) {
+            nativeTouchDispatcher.cancelAll(SystemClock.uptimeMillis());
+        } else {
+            nativeTouchDispatcher.resetLocalState();
+        }
+    }
+
+    private boolean hostSupportsNativeTouch() {
+        if (conn == null || !connected) {
+            return false;
+        }
+        int flags = conn.getHostFeatureFlags();
+        return (flags & (MoonBridge.LI_FF_VELVET_MULTI_TOUCH | MoonBridge.LI_FF_PEN_TOUCH_EVENTS)) != 0;
     }
 
     private boolean trySendTouchEvent(View view, MotionEvent event) {
-        byte eventType = getLiTouchTypeFromEvent(event);
-        if (eventType < 0) {
+        if (!hostSupportsNativeTouch()) {
             return false;
         }
+
         int actionMasked = event.getActionMasked();
-        if (actionMasked == MotionEvent.ACTION_MOVE) {
-            // Move events may impact all active pointers
-            for (int i = 0; i < event.getPointerCount(); i++) {
-                int pointerId = event.getPointerId(i);
-                NativeTouchContext.Pointer pointer = nativeTouchPointerMap.get(pointerId);
-                if (pointer == null) {
-                    pointer = new NativeTouchContext.Pointer(event, i);
-                    nativeTouchPointerMap.put(pointerId, pointer);
-                }
-                else {
-                    pointer.updatePointerCoords(event, i); // update pointer coords in the map.
-                }
-                if (!sendTouchEventForPointer(view, event, eventType, i)) {
-                    return false;
-                }
+        if (actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            multiFingerTapChecker(event);
+        } else if (actionMasked == MotionEvent.ACTION_UP) {
+            if (prefConfig.keyboardTriggerMode == PreferenceConfiguration.KeyboardTriggerMode.THREE_FINGERS &&
+                    event.getEventTime() - multiFingerDownTime < MULTI_FINGER_TAP_THRESHOLD) {
+                toggleKeyboard();
             }
+        }
+
+        if (actionMasked == MotionEvent.ACTION_MOVE && !nativeTouchDispatcher.hasActivePointers()) {
+            // Do not resurrect touches cancelled by focus/pinch/keyboard lock and do not fall back to mouse.
             return true;
         }
-        else if (actionMasked == MotionEvent.ACTION_CANCEL) {
-            nativeTouchPointerMap.clear();
-            // Cancel impacts all active pointers
-            return conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
-                    0, 0, 0, 0, 0,
-                    MoonBridge.LI_ROT_UNKNOWN) != MoonBridge.LI_ERR_UNSUPPORTED;
-        }
-        else {
-            int actionIndex = event.getActionIndex();
-            int pointerId = event.getPointerId(actionIndex);
-            switch (actionMasked) {
-                case MotionEvent.ACTION_DOWN:
-                    nativeTouchPointerMap.clear();
-                    nativeTouchPointerMap.put(pointerId, new NativeTouchContext.Pointer(event, actionIndex));
-                    return sendTouchEventForPointer(view, event, eventType, actionIndex);
-                case MotionEvent.ACTION_POINTER_DOWN:
-                    multiFingerTapChecker(event);
-                    nativeTouchPointerMap.put(pointerId, new NativeTouchContext.Pointer(event, actionIndex));
-                    return sendTouchEventForPointer(view, event, eventType, actionIndex);
-                case MotionEvent.ACTION_UP: // all fingers up
-                    // toggle keyboard when all fingers lift up, just like how it works in trackpad mode.
-                    if (prefConfig.keyboardTriggerMode == PreferenceConfiguration.KeyboardTriggerMode.THREE_FINGERS &&
-                            event.getEventTime() - multiFingerDownTime < MULTI_FINGER_TAP_THRESHOLD) {
-                        toggleKeyboard();
-                    }
-                    // fall through
-                case MotionEvent.ACTION_POINTER_UP:
-                    NativeTouchContext.Pointer pointer = nativeTouchPointerMap.get(pointerId);
-                    if (pointer != null) {
-                        pointer.updatePointerCoords(event, actionIndex);
-                    }
-                    boolean sent = sendTouchEventForPointer(view, event, eventType, actionIndex);
-                    if (actionMasked == MotionEvent.ACTION_UP) {
-                        nativeTouchPointerMap.clear();
-                    }
-                    else {
-                        nativeTouchPointerMap.remove(pointerId);
-                    }
-                    return sent;
-                default:
-                    // Hover and button-only events are specific to the action index
-                    return sendTouchEventForPointer(view, event, eventType, actionIndex);
-            }
-        }
+
+        return nativeTouchDispatcher.dispatchMotionEvent(event, buildTouchSurfaceGeometry(view));
     }
 
     private void multiFingerTapChecker (MotionEvent event) {
@@ -2700,12 +2701,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
         if (prefConfig.touchMode == PreferenceConfiguration.TouchMode.NATIVE_TOUCH) {
-            nativeTouchPointerMap.clear();
-            if (conn != null && connected) {
-                conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
-                        0, 0, 0, 0, 0,
-                        MoonBridge.LI_ROT_UNKNOWN);
-            }
+            cancelActiveNativeTouches(true);
         }
     }
 
@@ -2930,6 +2926,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                             aTouchContext.cancelTouch();
                             aTouchContext.setPointerCount(0);
                         }
+                        cancelActiveNativeTouches(true);
                         if (streamZoomController != null) {
                             streamZoomController.cancelFreePinch();
                         }
@@ -3236,6 +3233,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private void stopConnection() {
         hideStreamKeyboardMenu();
         disableLocalCursorMode();
+        cancelActiveNativeTouches(false);
         hostSupportsLocalCursor = false;
         if (localCursorView != null) {
             localCursorView.resetSessionState();
@@ -3323,6 +3321,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 // Ungrab input
                 setInputGrabState(false);
+                cancelActiveNativeTouches(false);
 
                 if (!displayedFailureDialog) {
                     displayedFailureDialog = true;

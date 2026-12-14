@@ -53,6 +53,73 @@ Java_com_limelight_nvstream_jni_MoonBridge_sendTouchEvent(JNIEnv *env, jclass cl
 }
 
 JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_sendTouchFrame(JNIEnv *env, jclass clazz,
+                                                          jbyte frameKind, jint generation, jint timestampUs,
+                                                          jint contactCount, jintArray pointerIds,
+                                                          jbyteArray states, jshortArray rotations,
+                                                          jfloatArray xs, jfloatArray ys,
+                                                          jfloatArray pressures, jfloatArray areaMajors,
+                                                          jfloatArray areaMinors) {
+    LI_TOUCH_FRAME_CONTACT contacts[LI_TOUCH_FRAME_MAX_CONTACTS];
+    jint idsBuf[LI_TOUCH_FRAME_MAX_CONTACTS];
+    jbyte statesBuf[LI_TOUCH_FRAME_MAX_CONTACTS];
+    jshort rotBuf[LI_TOUCH_FRAME_MAX_CONTACTS];
+    jfloat xBuf[LI_TOUCH_FRAME_MAX_CONTACTS];
+    jfloat yBuf[LI_TOUCH_FRAME_MAX_CONTACTS];
+    jfloat pressureBuf[LI_TOUCH_FRAME_MAX_CONTACTS];
+    jfloat majorBuf[LI_TOUCH_FRAME_MAX_CONTACTS];
+    jfloat minorBuf[LI_TOUCH_FRAME_MAX_CONTACTS];
+    int i;
+
+    if (contactCount < 0 || contactCount > LI_TOUCH_FRAME_MAX_CONTACTS) {
+        return -3;
+    }
+
+    if (contactCount > 0) {
+        if (!pointerIds || !states || !rotations || !xs || !ys || !pressures || !areaMajors || !areaMinors) {
+            return -3;
+        }
+        if ((*env)->GetArrayLength(env, pointerIds) < contactCount ||
+            (*env)->GetArrayLength(env, states) < contactCount ||
+            (*env)->GetArrayLength(env, rotations) < contactCount ||
+            (*env)->GetArrayLength(env, xs) < contactCount ||
+            (*env)->GetArrayLength(env, ys) < contactCount ||
+            (*env)->GetArrayLength(env, pressures) < contactCount ||
+            (*env)->GetArrayLength(env, areaMajors) < contactCount ||
+            (*env)->GetArrayLength(env, areaMinors) < contactCount) {
+            return -3;
+        }
+
+        (*env)->GetIntArrayRegion(env, pointerIds, 0, contactCount, idsBuf);
+        (*env)->GetByteArrayRegion(env, states, 0, contactCount, statesBuf);
+        (*env)->GetShortArrayRegion(env, rotations, 0, contactCount, rotBuf);
+        (*env)->GetFloatArrayRegion(env, xs, 0, contactCount, xBuf);
+        (*env)->GetFloatArrayRegion(env, ys, 0, contactCount, yBuf);
+        (*env)->GetFloatArrayRegion(env, pressures, 0, contactCount, pressureBuf);
+        (*env)->GetFloatArrayRegion(env, areaMajors, 0, contactCount, majorBuf);
+        (*env)->GetFloatArrayRegion(env, areaMinors, 0, contactCount, minorBuf);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            return -3;
+        }
+
+        for (i = 0; i < contactCount; i++) {
+            contacts[i].pointerId = (uint32_t)idsBuf[i];
+            contacts[i].state = (uint8_t)statesBuf[i];
+            contacts[i].rotation = (uint16_t)rotBuf[i];
+            contacts[i].x = xBuf[i];
+            contacts[i].y = yBuf[i];
+            contacts[i].pressureOrDistance = pressureBuf[i];
+            contacts[i].contactAreaMajor = majorBuf[i];
+            contacts[i].contactAreaMinor = minorBuf[i];
+        }
+    }
+
+    return LiSendTouchFrameEvent((uint8_t)frameKind, (uint32_t)generation, (uint32_t)timestampUs,
+                                 contactCount > 0 ? contacts : NULL, (uint8_t)contactCount);
+}
+
+JNIEXPORT jint JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_sendPenEvent(JNIEnv *env, jclass clazz, jbyte eventType,
                                                         jbyte toolType, jbyte penButtons,
                                                         jfloat x, jfloat y, jfloat pressureOrDistance,
