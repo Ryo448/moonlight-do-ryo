@@ -693,6 +693,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void onTab() {
+                if (connected) {
+                    pressMenuKey(KeyEvent.KEYCODE_TAB, getModifierState());
+                }
+            }
+
+            @Override
             public void onDelete() {
                 if (connected) {
                     pressMenuKey(KeyEvent.KEYCODE_FORWARD_DEL, getModifierState());
