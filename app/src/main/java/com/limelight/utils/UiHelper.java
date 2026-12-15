@@ -306,7 +306,7 @@ public class UiHelper {
 
         new MaterialAlertDialogBuilder(parent)
                 .setMessage(parent.getResources().getString(R.string.delete_pc_msg))
-                .setTitle(computer.name)
+                .setTitle(ComputerDisplayNameHelper.getDisplayName(parent, computer))
                 .setPositiveButton(parent.getResources().getString(R.string.yes), dialogClickListener)
                 .setNegativeButton(parent.getResources().getString(R.string.no), dialogClickListener)
                 .show();

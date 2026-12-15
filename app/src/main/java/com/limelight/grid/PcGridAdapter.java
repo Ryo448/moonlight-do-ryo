@@ -14,6 +14,7 @@ import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.utils.ComputerDisplayNameHelper;
 
 import java.util.Collections;
 import java.util.Comparator;
@@ -42,9 +43,16 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         Collections.sort(itemList, new Comparator<PcView.ComputerObject>() {
             @Override
             public int compare(PcView.ComputerObject lhs, PcView.ComputerObject rhs) {
-                return lhs.details.name.toLowerCase().compareTo(rhs.details.name.toLowerCase());
+                String leftName = ComputerDisplayNameHelper.getDisplayName(context, lhs.details);
+                String rightName = ComputerDisplayNameHelper.getDisplayName(context, rhs.details);
+                return leftName.toLowerCase().compareTo(rightName.toLowerCase());
             }
         });
+    }
+
+    public void sortAndNotify() {
+        sortList();
+        notifyDataSetChanged();
     }
 
     public boolean removeComputer(PcView.ComputerObject computer) {
@@ -80,7 +88,7 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         TextView statusText = parentView.findViewById(R.id.pc_status_text);
         TextView actionPill = parentView.findViewById(R.id.pc_action_pill);
 
-        txtView.setText(details.name);
+        txtView.setText(ComputerDisplayNameHelper.getDisplayName(context, details));
         String address = resolveAddressLabel(details);
 
         if (details.state == ComputerDetails.State.ONLINE &&

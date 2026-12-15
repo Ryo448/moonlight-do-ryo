@@ -66,6 +66,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
         void onShortcut(int keyCode);
         void onEscape();
         void onDelete();
+        void onPrintScreen();
         void onModifier(Modifier modifier);
         void onTouchModeSettings();
         void onKeyboardSettings();
@@ -232,6 +233,10 @@ public final class StreamKeyboardMenu extends ViewGroup {
         });
         addRow(specialKeys, context.getString(R.string.stream_keyboard_delete)).setOnClickListener(view -> {
             listener.onDelete();
+            closeMenus();
+        });
+        addRow(specialKeys, context.getString(R.string.stream_keyboard_print_screen)).setOnClickListener(view -> {
+            listener.onPrintScreen();
             closeMenus();
         });
 

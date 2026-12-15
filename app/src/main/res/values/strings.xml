@@ -22,6 +22,13 @@
     <string name="pcview_menu_delete_pc">Delete PC</string>
     <string name="pcview_menu_test_network">Test Network Connection</string>
     <string name="pcview_menu_details">View Details</string>
+    <string name="pcview_menu_rename_pc">Rename PC</string>
+    <string name="pcview_rename_dialog_title">Rename PC</string>
+    <string name="pcview_rename_dialog_message">Local display name for %1$s</string>
+    <string name="pcview_rename_dialog_hint">Display name</string>
+    <string name="pcview_rename_dialog_save">Save</string>
+    <string name="pcview_rename_dialog_reset">Reset</string>
+    <string name="pcview_rename_dialog_cancel">Cancel</string>
     <string name="pcview_menu_eol">NVIDIA GameStream End-of-Service</string>
 
     <!-- Network test strings -->

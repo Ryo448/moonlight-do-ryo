@@ -14,6 +14,13 @@
     <string name="pcview_menu_app_list">Veja todos aplicativos</string>
     <string name="pcview_menu_pair_pc">Parear com o PC</string>
     <string name="pcview_menu_details">Ver Detalhes</string>
+    <string name="pcview_menu_rename_pc">Renomear PC</string>
+    <string name="pcview_rename_dialog_title">Renomear PC</string>
+    <string name="pcview_rename_dialog_message">Nome de exibição local para %1$s</string>
+    <string name="pcview_rename_dialog_hint">Nome de exibição</string>
+    <string name="pcview_rename_dialog_save">Salvar</string>
+    <string name="pcview_rename_dialog_reset">Restaurar</string>
+    <string name="pcview_rename_dialog_cancel">Cancelar</string>
     <string name="pair_pairing_title">Pareando</string>
     <string name="pair_fail">Falha no pareamento</string>
     <string name="nettest_title_waiting">Testar Conexão com a Internet</string>

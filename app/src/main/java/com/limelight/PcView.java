@@ -23,6 +23,7 @@ import com.limelight.preferences.QuickStreamProfileDialog;
 import com.limelight.preferences.StreamSettings;
 import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
+import com.limelight.utils.ComputerDisplayNameHelper;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.HelpLauncher;
 import com.limelight.utils.ServerHelper;
@@ -34,6 +35,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import android.app.ActivityManager;
 import android.app.Service;
 import android.content.ComponentName;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.res.Configuration;
@@ -42,6 +44,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.preference.PreferenceManager;
+import android.text.InputType;
 import android.view.ContextMenu;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -51,9 +54,13 @@ import android.view.View.OnClickListener;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemClickListener;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.AdapterView.AdapterContextMenuInfo;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import org.xmlpull.v1.XmlPullParserException;
 
@@ -122,6 +129,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
     private final static int FULL_APP_LIST_ID = 9;
     private final static int TEST_NETWORK_ID = 10;
     private final static int GAMESTREAM_EOL_ID = 11;
+    private final static int RENAME_ID = 12;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -374,7 +382,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
 
         // Add a header with PC status details
         menu.clearHeader();
-        String headerTitle = computer.details.name + " - ";
+        String headerTitle = ComputerDisplayNameHelper.getDisplayName(this, computer.details) + " - ";
         switch (computer.details.state)
         {
             case ONLINE:
@@ -417,8 +425,9 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         }
 
         menu.add(Menu.NONE, TEST_NETWORK_ID, 5, getResources().getString(R.string.pcview_menu_test_network));
-        menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
-        menu.add(Menu.NONE, VIEW_DETAILS_ID, 7,  getResources().getString(R.string.pcview_menu_details));
+        menu.add(Menu.NONE, RENAME_ID, 6, getResources().getString(R.string.pcview_menu_rename_pc));
+        menu.add(Menu.NONE, DELETE_ID, 7, getResources().getString(R.string.pcview_menu_delete_pc));
+        menu.add(Menu.NONE, VIEW_DETAILS_ID, 8,  getResources().getString(R.string.pcview_menu_details));
     }
 
     @Override
@@ -630,7 +639,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
         }
 
         Intent i = new Intent(this, AppView.class);
-        i.putExtra(AppView.NAME_EXTRA, computer.name);
+        i.putExtra(AppView.NAME_EXTRA, ComputerDisplayNameHelper.getDisplayName(this, computer));
         i.putExtra(AppView.UUID_EXTRA, computer.uuid);
         i.putExtra(AppView.NEW_PAIR_EXTRA, newlyPaired);
         i.putExtra(AppView.SHOW_HIDDEN_APPS_EXTRA, showHiddenGames);
@@ -712,9 +721,63 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                 HelpLauncher.launchGameStreamEolFaq(PcView.this);
                 return true;
 
+            case RENAME_ID:
+                showRenamePcDialog(computer.details);
+                return true;
+
             default:
                 return super.onContextItemSelected(item);
         }
+    }
+
+    private void showRenamePcDialog(final ComputerDetails details) {
+        final String currentDisplayName = ComputerDisplayNameHelper.getDisplayName(this, details);
+        final boolean hasCustomName = ComputerDisplayNameHelper.getCustomName(this, details.uuid) != null;
+
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        input.setHint(R.string.pcview_rename_dialog_hint);
+        input.setText(currentDisplayName);
+        input.setSelection(0, currentDisplayName.length());
+
+        int horizontalPadding = (int) (24 * getResources().getDisplayMetrics().density + 0.5f);
+        int verticalPadding = (int) (8 * getResources().getDisplayMetrics().density + 0.5f);
+        FrameLayout container = new FrameLayout(this);
+        container.setPadding(horizontalPadding, verticalPadding, horizontalPadding, 0);
+        container.addView(input, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT));
+
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.pcview_rename_dialog_title)
+                .setMessage(getString(R.string.pcview_rename_dialog_message, details.name))
+                .setView(container)
+                .setPositiveButton(R.string.pcview_rename_dialog_save, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String newName = input.getText().toString().trim();
+                        if (newName.isEmpty() || newName.equals(details.name)) {
+                            ComputerDisplayNameHelper.clearCustomName(PcView.this, details.uuid);
+                        } else {
+                            ComputerDisplayNameHelper.setCustomName(PcView.this, details.uuid, newName);
+                        }
+                        pcGridAdapter.sortAndNotify();
+                    }
+                })
+                .setNegativeButton(R.string.pcview_rename_dialog_cancel, null);
+
+        if (hasCustomName) {
+            builder.setNeutralButton(R.string.pcview_rename_dialog_reset, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    ComputerDisplayNameHelper.clearCustomName(PcView.this, details.uuid);
+                    pcGridAdapter.sortAndNotify();
+                }
+            });
+        }
+
+        builder.show();
     }
     
     private void removeComputer(ComputerDetails details) {
@@ -727,6 +790,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                 .edit()
                 .remove(details.uuid)
                 .apply();
+        ComputerDisplayNameHelper.clearCustomName(this, details.uuid);
 
         for (int i = 0; i < pcGridAdapter.getCount(); i++) {
             ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(i);

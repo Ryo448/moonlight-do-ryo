@@ -21,6 +21,7 @@
     <string name="stream_touch_mode_native_desc">Uses the PC like a tablet touchscreen, with native multi-touch and direct gestures.</string>
     <string name="stream_touch_mode_changed">Touch mode: %1$s</string>
     <string name="stream_keyboard_delete">Delete</string>
+    <string name="stream_keyboard_print_screen">Print Screen</string>
     <string name="stream_menu_keyboard">Keyboard</string>
     <string name="stream_kb_settings_title">Keyboard settings</string>
     <string name="stream_kb_section_trigger">How to open keyboard</string>

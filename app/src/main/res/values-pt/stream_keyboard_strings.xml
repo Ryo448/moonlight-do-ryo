@@ -21,6 +21,7 @@
     <string name="stream_touch_mode_native_desc">Controla o PC como se a tela fosse um tablet sensível ao toque, com gestos nativos.</string>
     <string name="stream_touch_mode_changed">Modo de toque: %1$s</string>
     <string name="stream_keyboard_delete">Delete</string>
+    <string name="stream_keyboard_print_screen">Print Screen</string>
     <string name="stream_menu_keyboard">Teclado</string>
     <string name="stream_kb_settings_title">Configurações do teclado</string>
     <string name="stream_kb_section_trigger">Como abrir o teclado</string>

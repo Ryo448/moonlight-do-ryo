@@ -700,6 +700,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void onPrintScreen() {
+                if (connected) {
+                    pressMenuKey(KeyEvent.KEYCODE_SYSRQ, getModifierState());
+                }
+            }
+
+            @Override
             public void onModifier(StreamKeyboardMenu.Modifier modifier) {
                 toggleMenuModifier(modifier);
             }

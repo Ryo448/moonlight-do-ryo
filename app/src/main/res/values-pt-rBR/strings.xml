@@ -73,6 +73,13 @@
     <string name="pcview_menu_delete_pc">Deletar PC</string>
     <string name="pcview_menu_test_network">Testar Conexão com a Internet</string>
     <string name="pcview_menu_details">Ver Detalhes</string>
+    <string name="pcview_menu_rename_pc">Renomear PC</string>
+    <string name="pcview_rename_dialog_title">Renomear PC</string>
+    <string name="pcview_rename_dialog_message">Nome de exibição local para %1$s</string>
+    <string name="pcview_rename_dialog_hint">Nome de exibição</string>
+    <string name="pcview_rename_dialog_save">Salvar</string>
+    <string name="pcview_rename_dialog_reset">Restaurar</string>
+    <string name="pcview_rename_dialog_cancel">Cancelar</string>
     <string name="nettest_title_waiting">Testando a Conexão com a Internet</string>
     <string name="nettest_title_done">Teste de Internet Completo</string>
     <string name="pcview_menu_pair_pc">Parear com o PC</string>
