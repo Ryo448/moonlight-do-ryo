@@ -27,14 +27,13 @@ public class RelativeTouchContext implements TouchContext {
     private boolean singleTapPending;
     private boolean waitingForTapDrag;
     private boolean followsCommittedTap;
-    private boolean confirmedScroll;
+    private final TrackpadScroll scroll = new TrackpadScroll();
     private boolean leftButtonUpPending;
     private double distanceMoved;
     private double twoFingerDistanceMoved;
     private double smoothedSpeedDpPerMs;
     private double accumX;
     private double accumY;
-    private double scrollAccumY;
     private int pointerCount;
     private int maxPointerCountInGesture;
 
@@ -108,8 +107,6 @@ public class RelativeTouchContext implements TouchContext {
     private static final int TAP_DRAG_HOLD_TIME_MS = TAP_TIME_THRESHOLD;
     private static final int LONG_PRESS_DRAG_TIME_MS = 650;
 
-    private static final int SCROLL_SPEED_FACTOR = 5;
-
     // Chrome Remote Desktop-style pointer acceleration curve in dp/ms:
     // slow finger = steady sub-pixel precision, fast flick = effortless full-desktop glide.
     private static final double MIN_GAIN = 0.85;
@@ -155,7 +152,7 @@ public class RelativeTouchContext implements TouchContext {
 
     public boolean isConfirmedScroll()
     {
-        return confirmedScroll;
+        return scroll.isActive();
     }
 
     @Override
@@ -249,12 +246,12 @@ public class RelativeTouchContext implements TouchContext {
         smoothedSpeedDpPerMs = 0.0;
         accumX = 0.0;
         accumY = 0.0;
-        scrollAccumY = 0.0;
 
         if (isNewFinger) {
             maxPointerCountInGesture = pointerCount;
             originalTouchTime = eventTime;
-            cancelled = confirmedDrag = confirmedMove = confirmedScroll = false;
+            cancelled = confirmedDrag = confirmedMove = false;
+            scroll.reset();
             distanceMoved = 0;
             twoFingerStartX = eventX;
             twoFingerStartY = eventY;
@@ -319,9 +316,8 @@ public class RelativeTouchContext implements TouchContext {
             return;
         }
 
-        if (confirmedMove || confirmedScroll) {
-            confirmedScroll = false;
-            scrollAccumY = 0.0;
+        if (confirmedMove || scroll.isActive()) {
+            scroll.reset();
             return;
         }
 
@@ -408,13 +404,15 @@ public class RelativeTouchContext implements TouchContext {
         // Enter scrolling mode if we've already left the tap zone with 2 fingers on screen
         // (and aren't already dragging). Keep scroll mode active until all fingers are lifted,
         // matching Chrome Remote Desktop behavior.
-        if (!confirmedScroll && actionIndex == 0 && pointerCount == 2 && confirmedMove && !confirmedDrag) {
+        if (!scroll.isActive() && actionIndex == 0 && pointerCount == 2 && confirmedMove && !confirmedDrag) {
+            int dx = eventX - twoFingerStartX;
+            int dy = eventY - twoFingerStartY;
             boolean movedEnoughWithTwoFingers =
-                    Math.abs(eventX - twoFingerStartX) > twoFingerTapMovementThreshold ||
-                    Math.abs(eventY - twoFingerStartY) > twoFingerTapMovementThreshold ||
+                    Math.abs(dx) > twoFingerTapMovementThreshold ||
+                    Math.abs(dy) > twoFingerTapMovementThreshold ||
                     twoFingerDistanceMoved >= twoFingerTapDistanceThreshold;
             if (movedEnoughWithTwoFingers) {
-                confirmedScroll = true;
+                scroll.lockAxis(dx, dy);
             }
         }
     }
@@ -442,7 +440,7 @@ public class RelativeTouchContext implements TouchContext {
         if (eventX != lastTouchX || eventY != lastTouchY)
         {
             checkForConfirmedMove(eventX, eventY);
-            if (actionIndex == 0 && pointerCount == 2 && !confirmedScroll) {
+            if (actionIndex == 0 && pointerCount == 2 && !scroll.isActive()) {
                 twoFingerDistanceMoved += Math.hypot(eventX - lastTouchX, eventY - lastTouchY);
             }
             checkForConfirmedScroll(eventX, eventY);
@@ -452,14 +450,16 @@ public class RelativeTouchContext implements TouchContext {
                 int rawDx = eventX - lastTouchX;
                 int rawDy = eventY - lastTouchY;
 
-                if (confirmedScroll) {
-                    int viewH = targetView.getHeight();
-                    double scrollScale = (viewH > 0 ? (720.0 / viewH) : 1.0) * SCROLL_SPEED_FACTOR;
-                    scrollAccumY += rawDy * scrollScale;
-                    int scrollAmount = (int) Math.round(scrollAccumY);
-                    scrollAccumY -= scrollAmount;
-                    if (scrollAmount != 0) {
-                        conn.sendMouseHighResScroll(clampShort(scrollAmount));
+                if (scroll.isActive()) {
+                    if (pointerCount == 2) {
+                        short amount = scroll.wheelDelta(rawDx, rawDy, targetView.getHeight());
+                        if (amount != 0) {
+                            if (scroll.isHorizontal()) {
+                                conn.sendMouseHighResHScroll(amount);
+                            } else {
+                                conn.sendMouseHighResScroll(amount);
+                            }
+                        }
                     }
                 } else if (pointerCount >= 2) {
                     // Two fingers down, still within tap threshold: do not move cursor before scroll confirms
@@ -543,11 +543,10 @@ public class RelativeTouchContext implements TouchContext {
     @Override
     public void cancelTouch() {
         cancelled = true;
-        confirmedScroll = false;
+        scroll.reset();
         smoothedSpeedDpPerMs = 0.0;
         accumX = 0.0;
         accumY = 0.0;
-        scrollAccumY = 0.0;
 
         cancelDragHold();
         lastTapUpTime = -1;
@@ -569,14 +568,13 @@ public class RelativeTouchContext implements TouchContext {
         if (pointerCount > maxPointerCountInGesture) {
             maxPointerCountInGesture = pointerCount;
         }
-        if (previousPointerCount < 2 && pointerCount == 2 && !confirmedScroll) {
+        if (previousPointerCount < 2 && pointerCount == 2 && !scroll.isActive()) {
             twoFingerStartX = lastTouchX;
             twoFingerStartY = lastTouchY;
             twoFingerDistanceMoved = 0.0;
         }
         if (pointerCount == 0) {
-            confirmedScroll = false;
-            scrollAccumY = 0.0;
+            scroll.reset();
         } else if (pointerCount > 1) {
             cancelDragHold();
             lastTapUpTime = -1;
