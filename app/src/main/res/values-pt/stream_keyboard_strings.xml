@@ -1,4 +1,17 @@
 <resources>
+    <string name="stream_menu_back_to_shortcuts">Voltar aos atalhos</string>
+    <string name="stream_microphone_title">Microfone</string>
+    <string name="stream_microphone_use">Usar microfone do dispositivo</string>
+    <string name="stream_microphone_mute">Silenciar microfone</string>
+    <string name="stream_microphone_volume">Volume enviado</string>
+    <string name="stream_microphone_volume_value">%1$d%%</string>
+    <string name="stream_microphone_off">Desligado</string>
+    <string name="stream_microphone_on">Compartilhando microfone</string>
+    <string name="stream_microphone_muted">Silenciado</string>
+    <string name="stream_microphone_unavailable_short">Indisponível no host</string>
+    <string name="stream_microphone_unavailable">O host está sem microfone remoto disponível.</string>
+    <string name="stream_microphone_permission">Permita o acesso ao microfone para compartilhar sua voz.</string>
+    <string name="stream_microphone_error">Não foi possível abrir o microfone. Veja se outro app está usando o microfone e tente novamente.</string>
     <string name="stream_keyboard_shortcuts">Atalhos de teclado</string>
     <string name="stream_keyboard_select_all">Selecionar tudo</string>
     <string name="stream_keyboard_copy">Copiar</string>

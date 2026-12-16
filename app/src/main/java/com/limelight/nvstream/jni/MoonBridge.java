@@ -468,6 +468,11 @@ public class MoonBridge {
     public static native int sendLocalCursorMode(boolean enabled);
 
     public static native int sendClipboardSyncMode(boolean enabled);
+    public static native boolean canSendMicrophone();
+    public static native long createMicrophoneEncoder();
+    public static native void destroyMicrophoneEncoder(long encoder);
+    public static native int sendMicrophoneFrame(long encoder, short[] samples, int gain,
+                                                 int sequence, int timestamp);
 
     public static native void init();
 }

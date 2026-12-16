@@ -25,7 +25,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -78,6 +77,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
         void onTouchModeSettings();
         void onKeyboardSettings();
         void onScreenSettings();
+        void onMicrophoneSettings();
         void onExtrasSettings();
         void onToggleKeyboard();
     }
@@ -120,19 +120,21 @@ public final class StreamKeyboardMenu extends ViewGroup {
     private final TextView specialActiveBadge;
     private final ImageView settingsChevron;
     private final LinearLayout chips;
-    private final ScrollView popup;
+    private final StreamSettingsScrollView popup;
     private final LinearLayout panels;
     private final LinearLayout shortcuts;
     private final LinearLayout specialDisclosure;
     private final LinearLayout specialKeys;
     private final LinearLayout settingsDisclosure;
     private final LinearLayout settingsPanel;
+    private final LinearLayout settingsBack;
     private final ImageView touchModeIcon;
     private final TextView touchModeLabel;
     private final TextView keyboardModeLabel;
     private final ImageView screenSettingsIcon;
     private final TextView screenSettingsLabel;
     private final TextView extrasLabel;
+    private final TextView microphoneLabel;
     private LinearLayout activeSubPanel;
     private int extraBottomInset;
     private boolean showFloatingKeyboardButton;
@@ -164,7 +166,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
         activeDotColor = ContextCompat.getColor(context, R.color.velvet_keyboard_active_dot);
         rippleColor = ContextCompat.getColor(context, R.color.velvet_keyboard_ripple);
 
-        popup = new ScrollView(context);
+        popup = new StreamSettingsScrollView(context);
         popup.setClipToPadding(false);
         popup.setClipChildren(false);
         popup.setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
@@ -178,7 +180,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
         panels.setClipChildren(false);
         panels.setClipToPadding(false);
         panels.setGravity(Gravity.TOP | Gravity.START);
-        popup.addView(panels, new ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        popup.addView(panels, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         // Main panel: 2x2 shortcut grid + disclosure rows
         shortcuts = addPanel();
@@ -280,8 +282,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
             chip.setTypeface(Typeface.DEFAULT_BOLD);
             chip.setText(modifier.label);
             chip.setGravity(Gravity.CENTER);
-            chip.setBackground(buttonBackground(selectedColor, selectedOutlineColor, 13, 4));
-            chip.setElevation(dp(3));
+            chip.setBackground(buttonBackground(selectedColor, selectedOutlineColor, 12, 6));
             chip.setContentDescription(context.getString(R.string.stream_keyboard_release_key, modifier.label));
             chip.setOnClickListener(view -> listener.onModifier(modifier));
             chip.setFocusable(false);
@@ -295,6 +296,13 @@ public final class StreamKeyboardMenu extends ViewGroup {
         // Sub-panel: Settings
         settingsPanel = addPanel();
         settingsPanel.setVisibility(GONE);
+        ImageView backChevron = createChevron();
+        backChevron.setRotation(180);
+        settingsBack = addDisclosureRow(settingsPanel, context.getString(R.string.stream_menu_settings),
+                R.drawable.ic_velvet_settings, null, backChevron);
+        settingsBack.setContentDescription(context.getString(R.string.stream_menu_back_to_shortcuts));
+        settingsBack.setOnClickListener(view -> setActiveSubPanel(null));
+        settingsBack.setVisibility(GONE);
         settingsDisclosure.setOnClickListener(view ->
                 setActiveSubPanel(activeSubPanel == settingsPanel ? null : settingsPanel));
 
@@ -308,6 +316,17 @@ public final class StreamKeyboardMenu extends ViewGroup {
                 });
         touchModeIcon = touchRow.icon;
         touchModeLabel = touchRow.subtitle;
+
+        SettingsRowHolder microphoneRow = addSettingsRow(
+                R.string.stream_microphone_title,
+                R.drawable.ic_velvet_microphone,
+                true,
+                view -> {
+                    closeMenus();
+                    listener.onMicrophoneSettings();
+                });
+        microphoneLabel = microphoneRow.subtitle;
+        setMicrophoneSummary(R.string.stream_microphone_off);
 
         SettingsRowHolder keyboardRow = addSettingsRow(
                 R.string.stream_menu_keyboard,
@@ -350,10 +369,9 @@ public final class StreamKeyboardMenu extends ViewGroup {
         handle.setContentDescription(context.getString(R.string.stream_keyboard_shortcuts));
         handle.setImageResource(R.mipmap.ic_launcher);
         handle.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        handle.setPadding(dp(9), dp(9), dp(9), dp(9));
+        handle.setPadding(dp(13), dp(13), dp(13), dp(13));
         handle.setImageAlpha(HANDLE_ALPHA_IDLE);
-        handle.setBackground(buttonBackground(controlColor, outlineColor, 16, 4));
-        handle.setElevation(dp(3));
+        handle.setBackground(buttonBackground(controlColor, outlineColor, 12, 7));
         handle.setOnClickListener(view -> {
             if (!closeMenus()) {
                 openPopup();
@@ -366,10 +384,10 @@ public final class StreamKeyboardMenu extends ViewGroup {
         keyboardHandle.setFocusable(false);
         keyboardHandle.setContentDescription(context.getString(R.string.stream_kb_cd_toggle_button));
         keyboardHandle.setImageResource(R.drawable.ic_stream_keyboard);
-        keyboardHandle.setScaleType(ImageView.ScaleType.CENTER);
+        keyboardHandle.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        keyboardHandle.setPadding(dp(14), dp(14), dp(14), dp(14));
         keyboardHandle.setImageAlpha(HANDLE_ALPHA_IDLE);
-        keyboardHandle.setBackground(buttonBackground(controlColor, outlineColor, 16, 4));
-        keyboardHandle.setElevation(dp(3));
+        keyboardHandle.setBackground(buttonBackground(controlColor, outlineColor, 12, 7));
         keyboardHandle.setVisibility(GONE);
         keyboardHandle.setOnClickListener(view -> {
             closeMenus();
@@ -402,6 +420,10 @@ public final class StreamKeyboardMenu extends ViewGroup {
             popup.setScaleX(1f);
             popup.setScaleY(1f);
         }
+    }
+
+    public void setMicrophoneSummary(int label) {
+        microphoneLabel.setText(label);
     }
 
     public void setTouchMode(TouchMode mode) {
@@ -563,6 +585,9 @@ public final class StreamKeyboardMenu extends ViewGroup {
         int subWidth = Math.min(dp(224), safe.width());
         boolean hasSub = activeSubPanel != null;
         boolean sideBySide = hasSub && mainWidth + subWidth + gap <= safe.width();
+        boolean settingsOnly = activeSubPanel == settingsPanel && !sideBySide;
+        shortcuts.setVisibility(settingsOnly ? GONE : VISIBLE);
+        settingsBack.setVisibility(settingsOnly ? VISIBLE : GONE);
         boolean alignRight = handlePosition.centerX() > safe.centerX();
         panels.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         panels.setLayoutDirection(alignRight && sideBySide ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
@@ -572,7 +597,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
             subParams.width = sideBySide ? subWidth : mainWidth;
             subParams.leftMargin = sideBySide && !alignRight ? gap : 0;
             subParams.rightMargin = sideBySide && alignRight ? gap : 0;
-            subParams.topMargin = sideBySide ? 0 : gap;
+            subParams.topMargin = sideBySide || settingsOnly ? 0 : gap;
         }
         specialChevron.setRotation(activeSubPanel == specialKeys ? (sideBySide && alignRight ? 180 : !sideBySide ? 90 : 0) : 0);
         settingsChevron.setRotation(activeSubPanel == settingsPanel ? (sideBySide && alignRight ? 180 : !sideBySide ? 90 : 0) : 0);
@@ -864,7 +889,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
         Context context = getContext();
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(52));
+        row.setMinimumHeight(targetSize);
         row.setFocusable(false);
         row.setPadding(dp(8), dp(6), dp(10), dp(6));
         row.setBackground(selectableRowBackground(12));
@@ -908,9 +933,8 @@ public final class StreamKeyboardMenu extends ViewGroup {
         panel.setLayoutDirection(LAYOUT_DIRECTION_LOCALE);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClipToPadding(false);
-        panel.setPadding(dp(10), dp(10), dp(10), dp(10));
+        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
         panel.setBackground(shape(surfaceColor, outlineColor, 18));
-        panel.setElevation(dp(4));
         panels.addView(panel, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         return panel;
     }
@@ -963,7 +987,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
         settingsPanel.setVisibility(target == settingsPanel ? VISIBLE : GONE);
         specialDisclosure.setSelected(target == specialKeys);
         settingsDisclosure.setSelected(target == settingsPanel);
-        if (target == null) {
+        if (target == null || target == settingsPanel) {
             popup.scrollTo(0, 0);
         }
         requestLayout();

@@ -1,4 +1,17 @@
 <resources>
+    <string name="stream_menu_back_to_shortcuts">Back to shortcuts</string>
+    <string name="stream_microphone_title">Microphone</string>
+    <string name="stream_microphone_use">Use device microphone</string>
+    <string name="stream_microphone_mute">Mute microphone</string>
+    <string name="stream_microphone_volume">Send volume</string>
+    <string name="stream_microphone_volume_value">%1$d%%</string>
+    <string name="stream_microphone_off">Off</string>
+    <string name="stream_microphone_on">Sharing microphone</string>
+    <string name="stream_microphone_muted">Muted</string>
+    <string name="stream_microphone_unavailable_short">Unavailable on host</string>
+    <string name="stream_microphone_unavailable">The host has no remote microphone available.</string>
+    <string name="stream_microphone_permission">Allow microphone access to share your voice.</string>
+    <string name="stream_microphone_error">Could not start the microphone. Check whether another app is using it and try again.</string>
     <string name="stream_keyboard_shortcuts">Keyboard shortcuts</string>
     <string name="stream_keyboard_select_all">Select all</string>
     <string name="stream_keyboard_copy">Copy</string>

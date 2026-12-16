@@ -3,6 +3,7 @@ package com.limelight;
 
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.audio.AndroidAudioRenderer;
+import com.limelight.binding.audio.RemoteMicrophone;
 import com.limelight.binding.input.ControllerHandler;
 import com.limelight.binding.input.KeyboardTranslator;
 import com.limelight.binding.input.capture.InputCaptureManager;
@@ -34,6 +35,7 @@ import com.limelight.ui.ExtrasSettingsDialog;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.KeyboardSettingsDialog;
 import com.limelight.ui.LocalCursorView;
+import com.limelight.ui.MicrophoneSettingsDialog;
 import com.limelight.ui.ScreenSettingsDialog;
 import com.limelight.ui.StreamKeyboardMenu;
 import com.limelight.ui.StreamKeyboardPreviewBar;
@@ -48,10 +50,13 @@ import com.limelight.utils.UiHelper;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
@@ -135,6 +140,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private static final int STYLUS_UP_DEAD_ZONE_RADIUS = 50;
 
     private static final int MULTI_FINGER_TAP_THRESHOLD = 300;
+    private static final int REQUEST_STREAM_MICROPHONE = 27;
 
     private ControllerHandler controllerHandler;
     private KeyboardTranslator keyboardTranslator;
@@ -153,6 +159,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private AlertDialog keyboardSettingsDialog;
     private AlertDialog screenSettingsDialog;
     private AlertDialog extrasSettingsDialog;
+    private MicrophoneSettingsDialog microphoneSettingsDialog;
+    private final RemoteMicrophone remoteMicrophone = new RemoteMicrophone(() ->
+            runOnUiThread(this::onMicrophoneCaptureError));
+    private boolean hostSupportsMicrophone;
+    private boolean microphoneEnabled;
+    private boolean microphoneMuted;
+    private boolean requestingMicrophonePermission;
+    private boolean streamActivityResumed;
+    private int microphoneGain = 100;
+    private int microphoneError;
     private View streamViewport;
     private FrameLayout rootOverlayContainer;
     private ViewTreeObserver.OnGlobalLayoutListener legacyImeLayoutListener;
@@ -876,6 +892,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void onMicrophoneSettings() {
+                showMicrophoneSettings();
+            }
+
+            @Override
             public void onExtrasSettings() {
                 dismissExtrasSettingsDialog();
                 extrasSettingsDialog = ExtrasSettingsDialog.show(
@@ -974,6 +995,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (isInPictureInPictureMode()) {
                 isHidingOverlays = true;
+                updateMicrophoneCapture();
                 hideStreamKeyboardMenu();
 
                 if (virtualController != null) {
@@ -992,6 +1014,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
             else {
                 isHidingOverlays = false;
+                updateMicrophoneCapture();
                 if (connected && streamKeyboardMenu != null) {
                     streamKeyboardMenu.setVisibility(View.VISIBLE);
                 }
@@ -1423,6 +1446,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onDestroy() {
+        remoteMicrophone.setCapturing(false);
+        dismissMicrophoneSettings();
         dismissTouchModeDialog();
         dismissKeyboardSettingsDialog();
         dismissScreenSettingsDialog();
@@ -1478,6 +1503,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onResume() {
         super.onResume();
+        streamActivityResumed = true;
+        updateMicrophoneCapture();
 
         if (connected && !isFinishing()) {
             updateLocalCursorMode();
@@ -1486,6 +1513,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onPause() {
+        streamActivityResumed = false;
+        updateMicrophoneCapture();
         disableLocalCursorMode();
         cancelActiveNativeTouches(true);
 
@@ -1869,6 +1898,110 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         extrasSettingsDialog = null;
     }
 
+    private void showMicrophoneSettings() {
+        dismissMicrophoneSettings();
+        microphoneSettingsDialog = new MicrophoneSettingsDialog(this, microphoneGain,
+                new MicrophoneSettingsDialog.Listener() {
+                    @Override
+                    public void onEnabledChanged(boolean enabled) {
+                        microphoneError = 0;
+                        if (enabled && !hasMicrophonePermission()) {
+                            requestingMicrophonePermission = true;
+                            updateMicrophoneCapture();
+                            ActivityCompat.requestPermissions(Game.this,
+                                    new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_STREAM_MICROPHONE);
+                        } else {
+                            microphoneEnabled = enabled;
+                            updateMicrophoneCapture();
+                        }
+                    }
+
+                    @Override
+                    public void onMutedChanged(boolean muted) {
+                        microphoneMuted = muted;
+                        updateMicrophoneCapture();
+                    }
+
+                    @Override
+                    public void onGainChanged(int gain) {
+                        microphoneGain = gain;
+                        remoteMicrophone.setGain(gain);
+                    }
+                }, closedDialog -> {
+                    if (microphoneSettingsDialog == closedDialog) {
+                        microphoneSettingsDialog = null;
+                        hideSystemUi(100);
+                    }
+                });
+        updateMicrophoneCapture();
+        microphoneSettingsDialog.show();
+    }
+
+    private void dismissMicrophoneSettings() {
+        if (microphoneSettingsDialog != null) {
+            microphoneSettingsDialog.dismiss();
+            microphoneSettingsDialog = null;
+        }
+    }
+
+    private boolean hasMicrophonePermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void updateMicrophoneCapture() {
+        boolean supported = connected && hostSupportsMicrophone;
+        if (microphoneEnabled && !hasMicrophonePermission()) {
+            microphoneEnabled = false;
+            microphoneError = R.string.stream_microphone_permission;
+        }
+        boolean active = supported && microphoneEnabled && !microphoneMuted &&
+                streamActivityResumed && !isHidingOverlays;
+        remoteMicrophone.setCapturing(active);
+
+        int summary = R.string.stream_microphone_off;
+        int status = requestingMicrophonePermission ? R.string.stream_microphone_permission : microphoneError;
+        if (!supported) {
+            summary = R.string.stream_microphone_unavailable_short;
+            status = R.string.stream_microphone_unavailable;
+        } else if (microphoneEnabled && microphoneMuted) {
+            summary = R.string.stream_microphone_muted;
+        } else if (active) {
+            summary = R.string.stream_microphone_on;
+        }
+        if (streamKeyboardMenu != null) {
+            streamKeyboardMenu.setMicrophoneSummary(summary);
+        }
+        if (microphoneSettingsDialog != null) {
+            microphoneSettingsDialog.update(supported, microphoneEnabled, microphoneMuted,
+                    requestingMicrophonePermission, status == 0 ? summary : status);
+        }
+    }
+
+    private void onMicrophoneCaptureError() {
+        if (!connected || !microphoneEnabled || remoteMicrophone.isRequested()) {
+            return;
+        }
+        microphoneEnabled = false;
+        microphoneError = R.string.stream_microphone_error;
+        updateMicrophoneCapture();
+        if (microphoneSettingsDialog == null && streamActivityResumed) {
+            Toast.makeText(this, microphoneError, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_STREAM_MICROPHONE && requestingMicrophonePermission) {
+            requestingMicrophonePermission = false;
+            microphoneEnabled = connected && hostSupportsMicrophone && hasMicrophonePermission();
+            microphoneError = microphoneEnabled ? 0 : R.string.stream_microphone_permission;
+            updateMicrophoneCapture();
+        }
+    }
+
     private void syncHostClipboardMode() {
         if (conn != null && connected && hostSupportsClipboardSync && prefConfig != null) {
             conn.sendClipboardSyncMode(prefConfig.syncClipboard);
@@ -2168,6 +2301,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void hideStreamKeyboardMenu() {
+        dismissMicrophoneSettings();
         dismissTouchModeDialog();
         dismissKeyboardSettingsDialog();
         dismissScreenSettingsDialog();
@@ -3490,6 +3624,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void stopConnection() {
+        hostSupportsMicrophone = false;
+        microphoneEnabled = false;
+        microphoneMuted = false;
+        requestingMicrophonePermission = false;
+        microphoneError = 0;
+        updateMicrophoneCapture();
         hideStreamKeyboardMenu();
         disableLocalCursorMode();
         cancelActiveNativeTouches(false);
@@ -3689,6 +3829,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 connected = true;
                 connecting = false;
+                hostSupportsMicrophone = MoonBridge.canSendMicrophone();
+                updateMicrophoneCapture();
                 hostSupportsLocalCursor = (MoonBridge.getHostFeatureFlags() & MoonBridge.LI_FF_VELVET_LOCAL_CURSOR) != 0;
                 LimeLog.info("Velvet Local Cursor host support: " + hostSupportsLocalCursor);
                 updateLocalCursorMode();

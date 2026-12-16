@@ -5,10 +5,58 @@
 
 #include <arpa/inet.h>
 #include <string.h>
+#include <opus.h>
 
 #include "minisdl.h"
 #include "controller_type.h"
 #include "controller_list.h"
+
+enum { MIC_FRAME_SAMPLES = 960, MIC_ENCODED_CAPACITY = 512 };
+
+JNIEXPORT jboolean JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_canSendMicrophone(JNIEnv *env, jclass clazz) {
+    return LiCanSendMicrophone() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_createMicrophoneEncoder(JNIEnv *env, jclass clazz) {
+    OpusEncoder *encoder = opus_encoder_create(48000, 1, OPUS_APPLICATION_VOIP, NULL);
+    if (encoder != NULL) {
+        opus_encoder_ctl(encoder, OPUS_SET_BITRATE(24000));
+    }
+    return (jlong)(intptr_t)encoder;
+}
+
+JNIEXPORT void JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_destroyMicrophoneEncoder(JNIEnv *env, jclass clazz, jlong handle) {
+    if (handle != 0) {
+        opus_encoder_destroy((OpusEncoder *)(intptr_t)handle);
+    }
+}
+
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_sendMicrophoneFrame(JNIEnv *env, jclass clazz,
+        jlong handle, jshortArray samples, jint gain, jint sequence, jint timestamp) {
+    if (handle == 0 || samples == NULL || (*env)->GetArrayLength(env, samples) != MIC_FRAME_SAMPLES ||
+        gain < 0 || gain > 300) {
+        return -1;
+    }
+    jshort pcm[MIC_FRAME_SAMPLES];
+    (*env)->GetShortArrayRegion(env, samples, 0, MIC_FRAME_SAMPLES, pcm);
+    if ((*env)->ExceptionCheck(env)) {
+        return -1;
+    }
+    for (int i = 0; i < MIC_FRAME_SAMPLES; i++) {
+        int amplified = pcm[i] * gain / 100;
+        pcm[i] = amplified > INT16_MAX ? INT16_MAX : amplified < INT16_MIN ? INT16_MIN : amplified;
+    }
+    unsigned char encoded[MIC_ENCODED_CAPACITY];
+    int length = opus_encode((OpusEncoder *)(intptr_t)handle, pcm, MIC_FRAME_SAMPLES, encoded, sizeof(encoded));
+    if (length <= 0) {
+        return -1;
+    }
+    return LiSendMicrophoneFrame((uint16_t)sequence, (uint32_t)timestamp, encoded, (size_t)length);
+}
 
 JNIEXPORT void JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_sendMouseMove(JNIEnv *env, jclass clazz, jshort deltaX, jshort deltaY) {
