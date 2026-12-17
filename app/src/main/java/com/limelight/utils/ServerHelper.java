@@ -7,6 +7,7 @@ import android.widget.Toast;
 import com.limelight.AppView;
 import com.limelight.Game;
 import com.limelight.R;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.limelight.ShortcutTrampoline;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.computers.ComputerManagerService;
@@ -81,6 +82,25 @@ public class ServerHelper {
             return;
         }
         parent.startActivity(createStartIntent(parent, app, computer, managerBinder));
+    }
+
+    public static void confirmSpectator(Activity parent, NvApp app, ComputerDetails computer,
+                                        ComputerManagerService.ComputerManagerBinder managerBinder) {
+        new MaterialAlertDialogBuilder(parent)
+                .setTitle(R.string.stream_spectator_title)
+                .setMessage(R.string.stream_spectator_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.stream_spectator_watch, (dialog, which) -> {
+                    ComputerDetails current = managerBinder.getComputer(computer.uuid);
+                    if (current == null || current.runningGameId != app.getAppId() ||
+                            current.state != ComputerDetails.State.ONLINE || current.activeAddress == null) {
+                        Toast.makeText(parent, R.string.stream_spectator_ended, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    parent.startActivity(createStartIntent(parent, app, current, managerBinder)
+                            .putExtra(Game.EXTRA_SPECTATOR, true));
+                })
+                .show();
     }
 
     public static void doNetworkTest(final Activity parent) {

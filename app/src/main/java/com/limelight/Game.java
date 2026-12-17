@@ -290,11 +290,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public static final String EXTRA_PC_NAME = "PcName";
     public static final String EXTRA_APP_HDR = "HDR";
     public static final String EXTRA_SERVER_CERT = "ServerCert";
+    public static final String EXTRA_SPECTATOR = "Spectator";
+    private boolean spectatorMode;
 
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        spectatorMode = getIntent().getBooleanExtra(EXTRA_SPECTATOR, false);
 
         UiHelper.setLocale(this);
 
@@ -642,17 +645,17 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setRefreshRate(chosenFrameRate)  //将此处chosenFrameRate替换为5时， 视频刷新率降低到5，但直接观察远端桌面可知，触控刷新率并未下降，窗口仍可流畅拖动。
                 .setApp(app)
                 .setBitrate(prefConfig.bitrate)
-                .setEnableSops(prefConfig.enableSops)
+                .setEnableSops(prefConfig.enableSops && !spectatorMode)
                 .enableLocalAudioPlayback(prefConfig.playHostAudio)
                 .setMaxPacketSize(1392)
                 .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO) // NvConnection will perform LAN and VPN detection
                 .setSupportedVideoFormats(supportedVideoFormats)
-                .setAttachedGamepadMask(gamepadMask)
+                .setAttachedGamepadMask(spectatorMode ? 0 : gamepadMask)
                 .setClientRefreshRateX100((int)(displayRefreshRate * 100))
                 .setAudioConfiguration(prefConfig.audioConfiguration)
                 .setColorSpace(decoderRenderer.getPreferredColorSpace())
                 .setColorRange(decoderRenderer.getPreferredColorRange())
-                .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
+                .setPersistGamepadsAfterDisconnect(!spectatorMode && !prefConfig.multiController)
                 .build();
 
         // Initialize the connection
@@ -660,6 +663,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 new ComputerDetails.AddressTuple(host, port),
                 httpsPort, uniqueId, config,
                 PlatformBinding.getCryptoProvider(this), serverCert);
+        if (spectatorMode) {
+            conn.startAsSpectator();
+        }
         controllerHandler = new ControllerHandler(this, conn, this, prefConfig);
         keyboardTranslator = new KeyboardTranslator();
 
@@ -675,7 +681,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     rootOverlayContainer,
                     this);
             virtualController.refreshLayout();
-            virtualController.show();
+            if (!spectatorMode) {
+                virtualController.show();
+            }
         }
 
         if (prefConfig.usbDriver) {
@@ -929,6 +937,27 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             public void onToggleKeyboard() {
                 toggleKeyboard();
             }
+
+            @Override
+            public void onUnlockControls() {
+                if (!connected || !spectatorMode) {
+                    return;
+                }
+                spectatorMode = false;
+                conn.unlockSpectatorControls();
+                streamKeyboardMenu.setSpectatorMode(false);
+                if (virtualController != null && !isHidingOverlays) {
+                    virtualController.show();
+                }
+                setInputGrabState(true);
+                updateLocalCursorMode();
+                syncHostClipboardMode();
+            }
+
+            @Override
+            public void onSpectatorPictureInPicture() {
+                enterSpectatorPictureInPicture();
+            }
         });
         streamKeyboardMenu.setTouchMode(prefConfig.touchMode);
         streamKeyboardMenu.setKeyboardInputMode(prefConfig.keyboardInputMode);
@@ -936,6 +965,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         streamKeyboardMenu.setExtrasSummary(prefConfig.syncClipboard);
         streamKeyboardMenu.setShowFloatingKeyboardButton(
                 prefConfig.keyboardTriggerMode == PreferenceConfiguration.KeyboardTriggerMode.FLOATING_BUTTON);
+        streamKeyboardMenu.setSpectatorMode(spectatorMode);
         streamKeyboardMenu.setVisibility(View.GONE);
         streamKeyboardMenu.setTranslationZ(getResources().getDisplayMetrics().density);
         rootOverlayContainer.addView(streamKeyboardMenu, new FrameLayout.LayoutParams(
@@ -1024,7 +1054,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 // Restore overlays to previous state when leaving PiP
 
                 if (virtualController != null) {
-                    virtualController.show();
+                    if (!spectatorMode) {
+                        virtualController.show();
+                    }
                 }
 
                 if (prefConfig.enablePerfOverlay) {
@@ -1070,6 +1102,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         return builder.build();
+    }
+
+    private void enterSpectatorPictureInPicture() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && connected &&
+                getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            try {
+                if (enterPictureInPictureMode(getPictureInPictureParams(false))) {
+                    return;
+                }
+            } catch (IllegalStateException | IllegalArgumentException | SecurityException e) {
+                LimeLog.warning("Unable to enter picture-in-picture: " + e.getMessage());
+            }
+        }
+        Toast.makeText(this, R.string.stream_spectator_pip_unavailable, Toast.LENGTH_SHORT).show();
     }
 
     private void updatePipAutoEnter() {
@@ -1614,6 +1660,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void setInputGrabState(boolean grab) {
+        if (grab && spectatorMode) {
+            return;
+        }
         // Grab/ungrab the mouse cursor
         if (grab) {
             inputCaptureProvider.enableCapture();
@@ -1844,7 +1893,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void updateLocalCursorMode() {
-        boolean shouldEnable = connected &&
+        boolean shouldEnable = connected && !spectatorMode &&
                 hostSupportsLocalCursor &&
                 prefConfig.touchMode == PreferenceConfiguration.TouchMode.TRACKPAD &&
                 !isHidingOverlays;
@@ -2030,7 +2079,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void syncHostClipboardMode() {
-        if (conn != null && connected && hostSupportsClipboardSync && prefConfig != null) {
+        if (!spectatorMode && conn != null && connected && hostSupportsClipboardSync && prefConfig != null) {
             conn.sendClipboardSyncMode(prefConfig.syncClipboard);
         }
     }
@@ -2404,6 +2453,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public boolean handleKeyDown(KeyEvent event) {
+        if (spectatorMode) {
+            return false;
+        }
         // Pass-through virtual navigation keys
         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
             return false;
@@ -2506,6 +2558,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public boolean handleKeyUp(KeyEvent event) {
+        if (spectatorMode) {
+            return false;
+        }
         // Pass-through virtual navigation keys
         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
             return false;
@@ -2576,6 +2631,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private boolean handleKeyMultiple(KeyEvent event) {
+        if (spectatorMode) {
+            return false;
+        }
         // We can receive keys from a software keyboard that don't correspond to any existing
         // KEYCODE value. Android will give those to us as an ACTION_MULTIPLE KeyEvent.
         //
@@ -3128,6 +3186,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // Returns true if the event was consumed
     // NB: View is only present if called from a view callback
     private boolean handleMotionEvent(View view, MotionEvent event) {  //handleMotionEvent, mark mark
+        if (spectatorMode) {
+            return true;
+        }
         // Pass through mouse/touch/joystick input if we're not grabbing
 
         if (!grabbedInput) {

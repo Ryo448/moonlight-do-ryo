@@ -333,6 +333,21 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
             });
         }
         View settingsButton = findViewById(R.id.appSettingsButton);
+        findViewById(R.id.appSpectatorButton).setOnClickListener(view -> {
+            if (computer == null || managerBinder == null || lastRunningAppId == 0) {
+                return;
+            }
+            int appId = lastRunningAppId;
+            NvApp runningApp = new NvApp(getString(R.string.stream_spectator_title), appId, false);
+            for (int i = 0; i < appGridAdapter.getCount(); i++) {
+                AppObject item = (AppObject) appGridAdapter.getItem(i);
+                if (item.app.getAppId() == appId) {
+                    runningApp = item.app;
+                    break;
+                }
+            }
+            ServerHelper.confirmSpectator(this, runningApp, computer, managerBinder);
+        });
         if (settingsButton != null) {
             settingsButton.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -553,6 +568,8 @@ public class AppView extends AppCompatActivity implements AdapterFragmentCallbac
         AppView.this.runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                findViewById(R.id.appSpectatorButton).setVisibility(
+                        details.runningGameId != 0 ? View.VISIBLE : View.GONE);
                 boolean updated = false;
 
                     // Look through our current app list to tag the running app

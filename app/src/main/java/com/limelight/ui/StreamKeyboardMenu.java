@@ -80,6 +80,8 @@ public final class StreamKeyboardMenu extends ViewGroup {
         void onMicrophoneSettings();
         void onExtrasSettings();
         void onToggleKeyboard();
+        void onUnlockControls();
+        void onSpectatorPictureInPicture();
     }
 
     private final int surfaceColor;
@@ -123,6 +125,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
     private final StreamSettingsScrollView popup;
     private final LinearLayout panels;
     private final LinearLayout shortcuts;
+    private final LinearLayout spectatorPanel;
     private final LinearLayout specialDisclosure;
     private final LinearLayout specialKeys;
     private final LinearLayout settingsDisclosure;
@@ -138,6 +141,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
     private LinearLayout activeSubPanel;
     private int extraBottomInset;
     private boolean showFloatingKeyboardButton;
+    private boolean spectatorMode;
     private int anchorX = Integer.MIN_VALUE;
     private int anchorY = Integer.MIN_VALUE;
     private int activeCount;
@@ -359,6 +363,19 @@ public final class StreamKeyboardMenu extends ViewGroup {
                 });
         extrasLabel = extrasRow.subtitle;
 
+        spectatorPanel = addPanel();
+        spectatorPanel.setVisibility(GONE);
+        addDisclosureRow(spectatorPanel, context.getString(R.string.stream_spectator_unlock),
+                R.drawable.ic_stream_keyboard, null, null).setOnClickListener(view -> {
+            closeMenus();
+            listener.onUnlockControls();
+        });
+        addDisclosureRow(spectatorPanel, context.getString(R.string.stream_spectator_pip),
+                R.drawable.ic_velvet_orient_landscape, null, null).setOnClickListener(view -> {
+            closeMenus();
+            listener.onSpectatorPictureInPicture();
+        });
+
         setTouchMode(TouchMode.TRACKPAD);
         setKeyboardInputMode(KeyboardInputMode.INSTANT);
         setScreenSettings(ScreenOrientation.LANDSCAPE, false);
@@ -453,8 +470,15 @@ public final class StreamKeyboardMenu extends ViewGroup {
 
     public void setShowFloatingKeyboardButton(boolean show) {
         this.showFloatingKeyboardButton = show;
-        keyboardHandle.setVisibility(show ? VISIBLE : GONE);
+        keyboardHandle.setVisibility(show && !spectatorMode ? VISIBLE : GONE);
         requestLayout();
+    }
+
+    public void setSpectatorMode(boolean spectatorMode) {
+        closeMenus();
+        this.spectatorMode = spectatorMode;
+        spectatorPanel.setVisibility(spectatorMode ? VISIBLE : GONE);
+        setShowFloatingKeyboardButton(showFloatingKeyboardButton);
     }
 
     public void setExtraBottomInset(int px) {
@@ -586,12 +610,13 @@ public final class StreamKeyboardMenu extends ViewGroup {
         boolean hasSub = activeSubPanel != null;
         boolean sideBySide = hasSub && mainWidth + subWidth + gap <= safe.width();
         boolean settingsOnly = activeSubPanel == settingsPanel && !sideBySide;
-        shortcuts.setVisibility(settingsOnly ? GONE : VISIBLE);
+        shortcuts.setVisibility(settingsOnly || spectatorMode ? GONE : VISIBLE);
         settingsBack.setVisibility(settingsOnly ? VISIBLE : GONE);
         boolean alignRight = handlePosition.centerX() > safe.centerX();
         panels.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         panels.setLayoutDirection(alignRight && sideBySide ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
         shortcuts.getLayoutParams().width = mainWidth;
+        spectatorPanel.getLayoutParams().width = mainWidth;
         if (hasSub) {
             LinearLayout.LayoutParams subParams = (LinearLayout.LayoutParams) activeSubPanel.getLayoutParams();
             subParams.width = sideBySide ? subWidth : mainWidth;
@@ -831,7 +856,9 @@ public final class StreamKeyboardMenu extends ViewGroup {
             row.addView(badge, badgeParams);
         }
 
-        row.addView(chevron, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        if (chevron != null) {
+            row.addView(chevron, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        }
         panel.addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         return row;
     }

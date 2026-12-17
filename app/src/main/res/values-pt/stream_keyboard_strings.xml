@@ -86,4 +86,11 @@
     <string name="stream_extras_summary_on">Área de transf. ativa</string>
     <string name="stream_extras_summary_off">Desativado</string>
     <string name="stream_extras_clipboard_copied_toast">Texto copiado do PC</string>
+    <string name="stream_spectator_title">Modo telespectador</string>
+    <string name="stream_spectator_confirm">Quer assistir à transmissão em andamento com os controles bloqueados?</string>
+    <string name="stream_spectator_watch">Assistir</string>
+    <string name="stream_spectator_unlock">Liberar controles</string>
+    <string name="stream_spectator_pip">Picture-in-Picture</string>
+    <string name="stream_spectator_pip_unavailable">Picture-in-Picture indisponível. Confira as permissões do app no Android.</string>
+    <string name="stream_spectator_ended">O aplicativo que você escolheu assistir já foi encerrado.</string>
 </resources>

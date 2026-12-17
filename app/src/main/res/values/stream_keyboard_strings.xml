@@ -86,4 +86,11 @@
     <string name="stream_extras_summary_on">Clipboard active</string>
     <string name="stream_extras_summary_off">Off</string>
     <string name="stream_extras_clipboard_copied_toast">Text copied from PC</string>
+    <string name="stream_spectator_title">Spectator mode</string>
+    <string name="stream_spectator_confirm">Watch the running app with controls disabled?</string>
+    <string name="stream_spectator_watch">Watch</string>
+    <string name="stream_spectator_unlock">Enable controls</string>
+    <string name="stream_spectator_pip">Picture-in-picture</string>
+    <string name="stream_spectator_pip_unavailable">Picture-in-picture is unavailable. Check the app’s Android settings.</string>
+    <string name="stream_spectator_ended">The app you chose to watch is no longer running.</string>
 </resources>

@@ -59,6 +59,18 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/appSpectatorButton"
+            android:layout_width="@dimen/velvet_touch_target"
+            android:layout_height="@dimen/velvet_touch_target"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_velvet_icon_tonal"
+            android:contentDescription="@string/stream_spectator_title"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_velvet_spectator"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/appSettingsButton"
             android:layout_width="@dimen/velvet_touch_target"
             android:layout_height="@dimen/velvet_touch_target"
