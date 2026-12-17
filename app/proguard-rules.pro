@@ -30,3 +30,8 @@
 # WebRTC SDK
 -keep class org.webrtc.** {*;}
 -dontwarn org.webrtc.**
+
+# WebRTC registers JNI Zero classes and members by name in JNI_OnLoad.
+-keepclasseswithmembers class org.jni_zero.** {
+    @org.jni_zero.CalledByNative <methods>;
+}
