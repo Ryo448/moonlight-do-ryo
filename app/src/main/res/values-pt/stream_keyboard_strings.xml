@@ -12,6 +12,11 @@
     <string name="stream_microphone_unavailable">O host está sem microfone remoto disponível.</string>
     <string name="stream_microphone_permission">Permita o acesso ao microfone para compartilhar sua voz.</string>
     <string name="stream_microphone_error">Não foi possível abrir o microfone. Veja se outro app está usando o microfone e tente novamente.</string>
+    <string name="stream_microphone_connecting">Conectando áudio WebRTC…</string>
+    <string name="stream_microphone_connected">Compartilhando via WebRTC (Opus FEC)</string>
+    <string name="stream_microphone_export_diagnostics">Exportar diagnóstico</string>
+    <string name="stream_microphone_export_empty">Nenhum diagnóstico de microfone registrado ainda.</string>
+    <string name="stream_microphone_export_failed">Não foi possível exportar o diagnóstico.</string>
     <string name="stream_keyboard_shortcuts">Atalhos de teclado</string>
     <string name="stream_keyboard_select_all">Selecionar tudo</string>
     <string name="stream_keyboard_copy">Copiar</string>

@@ -4,6 +4,7 @@ package com.limelight;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.audio.AndroidAudioRenderer;
 import com.limelight.binding.audio.RemoteMicrophone;
+import com.limelight.binding.audio.WebRtcMicDiagnostics;
 import com.limelight.binding.input.ControllerHandler;
 import com.limelight.binding.input.KeyboardTranslator;
 import com.limelight.binding.input.capture.InputCaptureManager;
@@ -160,8 +161,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private AlertDialog screenSettingsDialog;
     private AlertDialog extrasSettingsDialog;
     private MicrophoneSettingsDialog microphoneSettingsDialog;
-    private final RemoteMicrophone remoteMicrophone = new RemoteMicrophone(() ->
-            runOnUiThread(this::onMicrophoneCaptureError));
+    private final RemoteMicrophone remoteMicrophone = new RemoteMicrophone(
+            () -> runOnUiThread(this::onMicrophoneCaptureError),
+            () -> runOnUiThread(this::updateMicrophoneCapture));
     private boolean hostSupportsMicrophone;
     private boolean microphoneEnabled;
     private boolean microphoneMuted;
@@ -1927,6 +1929,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         microphoneGain = gain;
                         remoteMicrophone.setGain(gain);
                     }
+
+                    @Override
+                    public void onExportDiagnostics() {
+                        String versionName = null;
+                        try {
+                            versionName = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                        } catch (PackageManager.NameNotFoundException ignored) {
+                        }
+                        WebRtcMicDiagnostics.exportAndShare(Game.this, versionName, remoteMicrophone.getDiagnostics());
+                    }
                 }, closedDialog -> {
                     if (microphoneSettingsDialog == closedDialog) {
                         microphoneSettingsDialog = null;
@@ -1955,10 +1967,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             microphoneEnabled = false;
             microphoneError = R.string.stream_microphone_permission;
         }
-        boolean active = supported && microphoneEnabled && !microphoneMuted &&
-                streamActivityResumed && !isHidingOverlays;
-        remoteMicrophone.setCapturing(active);
+        boolean sessionActive = supported && microphoneEnabled && streamActivityResumed && !isHidingOverlays;
+        remoteMicrophone.setMuted(microphoneMuted);
+        remoteMicrophone.setCapturing(sessionActive);
 
+        boolean transmitting = sessionActive && !microphoneMuted;
         int summary = R.string.stream_microphone_off;
         int status = requestingMicrophonePermission ? R.string.stream_microphone_permission : microphoneError;
         if (!supported) {
@@ -1966,8 +1979,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             status = R.string.stream_microphone_unavailable;
         } else if (microphoneEnabled && microphoneMuted) {
             summary = R.string.stream_microphone_muted;
-        } else if (active) {
-            summary = R.string.stream_microphone_on;
+        } else if (transmitting) {
+            if (remoteMicrophone.isUsingWebRtc()) {
+                summary = remoteMicrophone.isWebRtcConnected()
+                        ? R.string.stream_microphone_connected
+                        : R.string.stream_microphone_connecting;
+            } else {
+                summary = R.string.stream_microphone_on;
+            }
         }
         if (streamKeyboardMenu != null) {
             streamKeyboardMenu.setMicrophoneSummary(summary);
@@ -3629,6 +3648,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         microphoneMuted = false;
         requestingMicrophonePermission = false;
         microphoneError = 0;
+        remoteMicrophone.bindConnection(null, null, false, 0);
         updateMicrophoneCapture();
         hideStreamKeyboardMenu();
         disableLocalCursorMode();
@@ -3829,7 +3849,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 connected = true;
                 connecting = false;
-                hostSupportsMicrophone = MoonBridge.canSendMicrophone();
+                boolean webrtcMic = conn != null && conn.canUseWebRtcMicrophone();
+                hostSupportsMicrophone = webrtcMic || MoonBridge.canSendMicrophone();
+                remoteMicrophone.bindConnection(getApplicationContext(), conn, webrtcMic, MoonBridge.getHostFeatureFlags());
+                remoteMicrophone.setGain(microphoneGain);
                 updateMicrophoneCapture();
                 hostSupportsLocalCursor = (MoonBridge.getHostFeatureFlags() & MoonBridge.LI_FF_VELVET_LOCAL_CURSOR) != 0;
                 LimeLog.info("Velvet Local Cursor host support: " + hostSupportsLocalCursor);
@@ -3964,6 +3987,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
             }
         });
+    }
+
+    @Override
+    public void onWebRtcMicSignal(final String json) {
+        remoteMicrophone.onSignalMessage(json);
     }
 
     @Override

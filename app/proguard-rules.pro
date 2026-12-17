@@ -26,3 +26,7 @@
 # jMDNS
 -dontwarn javax.jmdns.impl.DNSCache
 -dontwarn org.slf4j.**
+
+# WebRTC SDK
+-keep class org.webrtc.** {*;}
+-dontwarn org.webrtc.**

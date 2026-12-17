@@ -7,6 +7,7 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
@@ -18,6 +19,7 @@ public final class MicrophoneSettingsDialog {
         void onEnabledChanged(boolean enabled);
         void onMutedChanged(boolean muted);
         void onGainChanged(int gain);
+        void onExportDiagnostics();
     }
 
     public interface DismissListener {
@@ -37,8 +39,13 @@ public final class MicrophoneSettingsDialog {
         useMicrophone = root.findViewById(R.id.streamMicrophoneUse);
         mute = root.findViewById(R.id.streamMicrophoneMute);
         gain = root.findViewById(R.id.streamMicrophoneGain);
-        volume = root.findViewById(R.id.streamMicrophoneGainValue);
+        TextView volumeView = root.findViewById(R.id.streamMicrophoneGainValue);
+        volume = volumeView;
         status = root.findViewById(R.id.streamMicrophoneStatus);
+        MaterialButton exportButton = root.findViewById(R.id.streamMicrophoneExportDiagnostics);
+        if (exportButton != null) {
+            exportButton.setOnClickListener(v -> listener.onExportDiagnostics());
+        }
 
         gain.setValue(initialGain);
         volume.setText(activity.getString(R.string.stream_microphone_volume_value, initialGain));

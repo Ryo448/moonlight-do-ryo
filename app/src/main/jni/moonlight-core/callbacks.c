@@ -40,6 +40,7 @@ static jmethodID BridgeClSetMotionEventStateMethod;
 static jmethodID BridgeClSetControllerLEDMethod;
 static jmethodID BridgeClSetCursorShapeMethod;
 static jmethodID BridgeClSetClipboardTextMethod;
+static jmethodID BridgeClWebRtcMicSignalMethod;
 static jbyteArray DecodedFrameBuffer;
 static jshortArray DecodedAudioBuffer;
 
@@ -106,6 +107,7 @@ Java_com_limelight_nvstream_jni_MoonBridge_init(JNIEnv *env, jclass clazz) {
     BridgeClSetControllerLEDMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetControllerLED", "(SBBB)V");
     BridgeClSetCursorShapeMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetCursorShape", "(ZIIIII[B)V");
     BridgeClSetClipboardTextMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetClipboardText", "([BI)V");
+    BridgeClWebRtcMicSignalMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClWebRtcMicSignal", "([B)V");
 }
 
 int BridgeDrSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
@@ -450,6 +452,31 @@ void BridgeClSetClipboardText(const char* utf8Text, uint32_t length, uint8_t fla
     }
 }
 
+void BridgeClWebRtcMicSignal(const char* json, uint32_t length) {
+    JNIEnv* env = GetThreadEnv();
+
+    if (json == NULL || length == 0) {
+        return;
+    }
+
+    jbyteArray jsonByteArray = (*env)->NewByteArray(env, (jsize)length);
+    if (jsonByteArray == NULL) {
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+        return;
+    }
+
+    (*env)->SetByteArrayRegion(env, jsonByteArray, 0, (jsize)length, (const jbyte*)json);
+    (*env)->CallStaticVoidMethod(env, GlobalBridgeClass, BridgeClWebRtcMicSignalMethod, jsonByteArray);
+    (*env)->DeleteLocalRef(env, jsonByteArray);
+
+    if ((*env)->ExceptionCheck(env)) {
+        // We will crash here
+        (*JVM)->DetachCurrentThread(JVM);
+    }
+}
+
 void BridgeClLogMessage(const char* format, ...) {
     va_list va;
     va_start(va, format);
@@ -489,6 +516,7 @@ static CONNECTION_LISTENER_CALLBACKS BridgeConnListenerCallbacks = {
         .setControllerLED = BridgeClSetControllerLED,
         .setCursorShape = BridgeClSetCursorShape,
         .setClipboardText = BridgeClSetClipboardText,
+        .webRtcMicSignal = BridgeClWebRtcMicSignal,
 };
 
 static bool

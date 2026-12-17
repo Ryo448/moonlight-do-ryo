@@ -393,3 +393,29 @@ JNIEXPORT jint JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_sendClipboardSyncMode(JNIEnv *env, jclass clazz, jboolean enabled) {
     return (jint)LiSendClipboardSyncMode(enabled != JNI_FALSE);
 }
+
+JNIEXPORT jboolean JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_canUseWebRtcMicrophone(JNIEnv *env, jclass clazz) {
+    return LiCanUseWebRtcMicrophone() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_sendWebRtcMicSignal(JNIEnv *env, jclass clazz, jbyteArray jsonBytes) {
+    if (jsonBytes == NULL) {
+        return -1;
+    }
+
+    jsize len = (*env)->GetArrayLength(env, jsonBytes);
+    if (len <= 0) {
+        return -1;
+    }
+
+    jbyte *bytes = (*env)->GetByteArrayElements(env, jsonBytes, NULL);
+    if (bytes == NULL) {
+        return -1;
+    }
+
+    int ret = LiSendWebRtcMicSignal((const char *)bytes, (size_t)len);
+    (*env)->ReleaseByteArrayElements(env, jsonBytes, bytes, JNI_ABORT);
+    return (jint)ret;
+}

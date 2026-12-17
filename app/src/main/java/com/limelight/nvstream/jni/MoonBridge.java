@@ -131,6 +131,7 @@ public class MoonBridge {
     public static final int LI_FF_VELVET_LOCAL_CURSOR     = 0x00010000;
     public static final int LI_FF_VELVET_MULTI_TOUCH      = 0x00020000;
     public static final int LI_FF_VELVET_CLIPBOARD_SYNC   = 0x00040000;
+    public static final int LI_FF_WEBRTC_MIC_V1           = 0x00100000;
 
     public static final byte LI_TOUCH_FRAME_KIND_MOVE       = 0x01;
     public static final byte LI_TOUCH_FRAME_KIND_TRANSITION = 0x02;
@@ -364,6 +365,13 @@ public class MoonBridge {
         }
     }
 
+    public static void bridgeClWebRtcMicSignal(byte[] jsonBytes) {
+        if (connectionListener != null && jsonBytes != null && jsonBytes.length > 0) {
+            String json = new String(jsonBytes, StandardCharsets.UTF_8);
+            connectionListener.onWebRtcMicSignal(json);
+        }
+    }
+
     public static void setupBridge(VideoDecoderRenderer videoRenderer, AudioRenderer audioRenderer, NvConnectionListener connectionListener) {
         MoonBridge.videoRenderer = videoRenderer;
         MoonBridge.audioRenderer = audioRenderer;
@@ -468,6 +476,8 @@ public class MoonBridge {
     public static native int sendLocalCursorMode(boolean enabled);
 
     public static native int sendClipboardSyncMode(boolean enabled);
+    public static native boolean canUseWebRtcMicrophone();
+    public static native int sendWebRtcMicSignal(byte[] jsonBytes);
     public static native boolean canSendMicrophone();
     public static native long createMicrophoneEncoder();
     public static native void destroyMicrophoneEncoder(long encoder);

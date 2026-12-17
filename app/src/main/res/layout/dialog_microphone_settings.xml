@@ -71,5 +71,14 @@
             android:valueFrom="50"
             android:valueTo="300"
             app:tickVisible="false" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/streamMicrophoneExportDiagnostics"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="48dp"
+            android:text="@string/stream_microphone_export_diagnostics" />
     </LinearLayout>
 </com.limelight.ui.StreamSettingsScrollView>

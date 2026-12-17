@@ -628,6 +628,17 @@ public class NvConnection {
         }
     }
 
+    public boolean canUseWebRtcMicrophone() {
+        return !isMonkey && MoonBridge.canUseWebRtcMicrophone();
+    }
+
+    public int sendWebRtcMicSignal(String json) {
+        if (isMonkey || json == null || json.isEmpty()) {
+            return MoonBridge.LI_ERR_UNSUPPORTED;
+        }
+        return MoonBridge.sendWebRtcMicSignal(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     public static String findExternalAddressForMdns(String stunHostname, int stunPort) {
         return MoonBridge.findExternalAddressIP4(stunHostname, stunPort);
     }
