@@ -46,6 +46,7 @@ public class NvConnection {
     private String uniqueId;
     private ConnectionContext context;
     private static Semaphore connectionAllowed = new Semaphore(1);
+    private static NvConnection activeWebRtcMicConnection; // Guarded by MoonBridge.class.
     private final boolean isMonkey;
     private final Context appContext;
 
@@ -93,6 +94,9 @@ public class NvConnection {
         // Moonlight-core is not thread-safe with respect to connection start and stop, so
         // we must not invoke that functionality in parallel.
         synchronized (MoonBridge.class) {
+            if (activeWebRtcMicConnection == this) {
+                activeWebRtcMicConnection = null;
+            }
             MoonBridge.stopConnection();
             MoonBridge.cleanupBridge();
         }
@@ -445,6 +449,7 @@ public class NvConnection {
                         connectionAllowed.release();
                         return;
                     }
+                    activeWebRtcMicConnection = NvConnection.this;
                 }
             }
         }).start();
@@ -636,7 +641,12 @@ public class NvConnection {
         if (isMonkey || json == null || json.isEmpty()) {
             return MoonBridge.LI_ERR_UNSUPPORTED;
         }
-        return MoonBridge.sendWebRtcMicSignal(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        synchronized (MoonBridge.class) {
+            if (activeWebRtcMicConnection != this) {
+                return MoonBridge.LI_ERR_UNSUPPORTED;
+            }
+            return MoonBridge.sendWebRtcMicSignal(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
     }
 
     public static String findExternalAddressForMdns(String stunHostname, int stunPort) {

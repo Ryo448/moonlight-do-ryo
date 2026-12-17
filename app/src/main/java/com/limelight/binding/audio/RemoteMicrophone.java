@@ -258,9 +258,12 @@ public final class RemoteMicrophone {
         private AudioTrack audioTrack;
         private PeerConnection peerConnection;
         private boolean closed;
+        private volatile boolean stopRequested;
         private boolean currentMuted;
         private int currentGain;
+        private boolean localOfferSent;
         private boolean remoteDescriptionApplied;
+        private final List<IceCandidate> pendingLocalCandidates = new ArrayList<>();
         private final List<IceCandidate> pendingRemoteCandidates = new ArrayList<>();
 
         WebRtcSession(int sid, NvConnection conn, boolean muted, int gain) {
@@ -279,27 +282,29 @@ public final class RemoteMicrophone {
 
         void setMuted(boolean muted) {
             handler.post(() -> {
-                if (closed) {
+                if (closed || stopRequested || currentMuted == muted) {
                     return;
                 }
                 currentMuted = muted;
                 if (audioTrack != null) {
                     audioTrack.setEnabled(!muted);
                 }
-                String payload = WebRtcMicProtocol.buildMute(sid, muted);
-                sendSignal(payload);
+                if (localOfferSent) {
+                    sendSignal(WebRtcMicProtocol.buildMute(sid, muted));
+                }
                 diagnostics.recordEvent("mute=" + muted);
             });
         }
 
         void sendGain(int gainPercent) {
             handler.post(() -> {
-                if (closed) {
+                if (closed || stopRequested || currentGain == gainPercent) {
                     return;
                 }
                 currentGain = gainPercent;
-                String payload = WebRtcMicProtocol.buildGain(sid, gainPercent);
-                sendSignal(payload);
+                if (localOfferSent) {
+                    sendSignal(WebRtcMicProtocol.buildGain(sid, gainPercent));
+                }
                 diagnostics.recordEvent("gain=" + gainPercent);
             });
         }
@@ -312,29 +317,35 @@ public final class RemoteMicrophone {
         }
 
         void stop() {
-            String stopMsg = WebRtcMicProtocol.buildStop(sid);
-            sendSignal(stopMsg);
-            handler.removeCallbacksAndMessages(null);
+            stopSignaling();
             handler.post(this::teardownOnWorker);
-            try {
-                thread.quitSafely();
-                thread.join(800);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+        }
+
+        private synchronized boolean sendSignal(String json) {
+            return !stopRequested && transmitSignal(json);
+        }
+
+        private synchronized void stopSignaling() {
+            if (!stopRequested) {
+                stopRequested = true;
+                // Order this stop before any offer from the next microphone session.
+                transmitSignal(WebRtcMicProtocol.buildStop(sid));
             }
         }
 
-        private void sendSignal(String json) {
+        private boolean transmitSignal(String json) {
             if (conn != null && json != null) {
                 int rc = conn.sendWebRtcMicSignal(json);
                 if (rc != 0) {
                     diagnostics.recordEvent("send_signal_err=" + rc);
                 }
+                return rc == 0;
             }
+            return false;
         }
 
         private void initOnWorker() {
-            if (closed || conn == null) {
+            if (closed || stopRequested || conn == null) {
                 return;
             }
             try {
@@ -354,18 +365,18 @@ public final class RemoteMicrophone {
                         .setAudioRecordErrorCallback(new JavaAudioDeviceModule.AudioRecordErrorCallback() {
                             @Override
                             public void onWebRtcAudioRecordInitError(String errorMessage) {
-                                failOnWorker("adm_init_error: " + errorMessage);
+                                handler.post(() -> failOnWorker("adm_init_error: " + errorMessage));
                             }
 
                             @Override
                             public void onWebRtcAudioRecordStartError(
                                     JavaAudioDeviceModule.AudioRecordStartErrorCode errorCode, String errorMessage) {
-                                failOnWorker("adm_start_error " + errorCode + ": " + errorMessage);
+                                handler.post(() -> failOnWorker("adm_start_error " + errorCode + ": " + errorMessage));
                             }
 
                             @Override
                             public void onWebRtcAudioRecordError(String errorMessage) {
-                                failOnWorker("adm_record_error: " + errorMessage);
+                                handler.post(() -> failOnWorker("adm_record_error: " + errorMessage));
                             }
                         })
                         .createAudioDeviceModule();
@@ -396,16 +407,8 @@ public final class RemoteMicrophone {
 
                     @Override
                     public void onIceConnectionChange(PeerConnection.IceConnectionState newState) {
-                        diagnostics.setIceState(newState.name());
-                        boolean nowConnected = newState == PeerConnection.IceConnectionState.CONNECTED
-                                || newState == PeerConnection.IceConnectionState.COMPLETED;
-                        webrtcConnected = nowConnected;
-                        if (onStateChanged != null) {
-                            onStateChanged.run();
-                        }
-                        if (newState == PeerConnection.IceConnectionState.FAILED) {
-                            failOnWorker("ice_failed");
-                        }
+                        // Disposing a PeerConnection from a WebRTC callback can deadlock native teardown.
+                        handler.post(() -> onIceStateOnWorker(newState));
                     }
 
                     @Override
@@ -424,12 +427,9 @@ public final class RemoteMicrophone {
 
                     @Override
                     public void onIceCandidate(IceCandidate candidate) {
-                        if (closed || candidate == null) {
-                            return;
+                        if (candidate != null) {
+                            handler.post(() -> onLocalCandidateOnWorker(candidate));
                         }
-                        String msg = WebRtcMicProtocol.buildCandidate(
-                                sid, candidate.sdpMid, candidate.sdpMLineIndex, candidate.sdp);
-                        sendSignal(msg);
                     }
 
                     @Override
@@ -491,7 +491,7 @@ public final class RemoteMicrophone {
         }
 
         private void onOfferCreatedOnWorker(SessionDescription rawOffer) {
-            if (closed || peerConnection == null || rawOffer == null) {
+            if (closed || stopRequested || peerConnection == null || rawOffer == null) {
                 return;
             }
             String mungedSdp = WebRtcMicProtocol.preferOpusFec(rawOffer.description);
@@ -499,9 +499,7 @@ public final class RemoteMicrophone {
             peerConnection.setLocalDescription(new SimpleSdpObserver() {
                 @Override
                 public void onSetSuccess() {
-                    diagnostics.recordEvent("offer_sent_fec=1");
-                    String msg = WebRtcMicProtocol.buildOffer(sid, offer.description, currentMuted, currentGain);
-                    sendSignal(msg);
+                    handler.post(() -> sendOfferOnWorker(offer));
                 }
 
                 @Override
@@ -511,8 +509,61 @@ public final class RemoteMicrophone {
             }, offer);
         }
 
+        private void sendOfferOnWorker(SessionDescription offer) {
+            if (closed || stopRequested) {
+                return;
+            }
+            if (!sendSignal(WebRtcMicProtocol.buildOffer(sid, offer.description, currentMuted, currentGain))) {
+                failOnWorker("offer_send_failed");
+                return;
+            }
+            localOfferSent = true;
+            diagnostics.recordEvent("offer_sent_fec=1");
+            for (IceCandidate candidate : pendingLocalCandidates) {
+                sendLocalCandidate(candidate);
+            }
+            pendingLocalCandidates.clear();
+        }
+
+        private void onLocalCandidateOnWorker(IceCandidate candidate) {
+            if (closed || stopRequested) {
+                return;
+            }
+            if (localOfferSent) {
+                sendLocalCandidate(candidate);
+            } else {
+                pendingLocalCandidates.add(candidate);
+            }
+        }
+
+        private void sendLocalCandidate(IceCandidate candidate) {
+            sendSignal(WebRtcMicProtocol.buildCandidate(
+                    sid, candidate.sdpMid, candidate.sdpMLineIndex, candidate.sdp));
+        }
+
+        private void onIceStateOnWorker(PeerConnection.IceConnectionState state) {
+            if (closed || stopRequested) {
+                return;
+            }
+            diagnostics.setIceState(state.name());
+            if (state == PeerConnection.IceConnectionState.FAILED) {
+                failOnWorker("ice_failed");
+                return;
+            }
+            synchronized (RemoteMicrophone.this) {
+                if (webrtcSession != this) {
+                    return;
+                }
+                webrtcConnected = state == PeerConnection.IceConnectionState.CONNECTED
+                        || state == PeerConnection.IceConnectionState.COMPLETED;
+            }
+            if (onStateChanged != null) {
+                onStateChanged.run();
+            }
+        }
+
         private void handleSignalOnWorker(WebRtcMicProtocol.HostSignal sig) {
-            if (closed || peerConnection == null) {
+            if (closed || stopRequested || peerConnection == null) {
                 return;
             }
             if ("answer".equals(sig.type)) {
@@ -521,7 +572,7 @@ public final class RemoteMicrophone {
                     @Override
                     public void onSetSuccess() {
                         handler.post(() -> {
-                            if (closed || peerConnection == null) {
+                            if (closed || stopRequested || peerConnection == null) {
                                 return;
                             }
                             remoteDescriptionApplied = true;
@@ -556,7 +607,7 @@ public final class RemoteMicrophone {
         private final Runnable statsPollTask = new Runnable() {
             @Override
             public void run() {
-                if (closed || peerConnection == null) {
+                if (closed || stopRequested || peerConnection == null) {
                     return;
                 }
                 if (remoteDescriptionApplied) {
@@ -593,20 +644,23 @@ public final class RemoteMicrophone {
         }
 
         private void failOnWorker(String reason) {
-            if (closed) {
+            if (closed || stopRequested) {
                 return;
             }
             LimeLog.warning("WebRTC mic error (" + sid + "): " + reason);
             diagnostics.setLastError(reason);
-            teardownOnWorker();
+            stopSignaling();
+            boolean wasCurrent;
             synchronized (RemoteMicrophone.this) {
-                if (webrtcSession == this) {
+                wasCurrent = webrtcSession == this;
+                if (wasCurrent) {
                     webrtcSession = null;
                     webrtcConnected = false;
                     requested = false;
                 }
             }
-            if (onError != null) {
+            teardownOnWorker();
+            if (wasCurrent && onError != null) {
                 onError.run();
             }
         }
@@ -616,7 +670,6 @@ public final class RemoteMicrophone {
                 return;
             }
             closed = true;
-            webrtcConnected = false;
             handler.removeCallbacksAndMessages(null);
             try {
                 if (peerConnection != null) {
@@ -654,6 +707,7 @@ public final class RemoteMicrophone {
                 }
             } catch (Throwable ignored) {
             }
+            thread.quitSafely();
         }
     }
 

@@ -1448,6 +1448,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onDestroy() {
+        // A permission prompt can defer onStop cleanup, but destruction always ends the stream.
+        if (connecting || connected) {
+            stopConnection();
+        }
         remoteMicrophone.setCapturing(false);
         dismissMicrophoneSettings();
         dismissTouchModeDialog();
@@ -1536,6 +1540,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onStop() {
         super.onStop();
+
+        if (requestingMicrophonePermission && !isFinishing()) {
+            return;
+        }
 
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
@@ -2015,7 +2023,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_STREAM_MICROPHONE && requestingMicrophonePermission) {
             requestingMicrophonePermission = false;
-            microphoneEnabled = connected && hostSupportsMicrophone && hasMicrophonePermission();
+            microphoneEnabled = !isFinishing() && connected && hostSupportsMicrophone && hasMicrophonePermission();
             microphoneError = microphoneEnabled ? 0 : R.string.stream_microphone_permission;
             updateMicrophoneCapture();
         }

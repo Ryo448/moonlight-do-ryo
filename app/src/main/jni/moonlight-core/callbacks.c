@@ -472,8 +472,9 @@ void BridgeClWebRtcMicSignal(const char* json, uint32_t length) {
     (*env)->DeleteLocalRef(env, jsonByteArray);
 
     if ((*env)->ExceptionCheck(env)) {
-        // We will crash here
-        (*JVM)->DetachCurrentThread(JVM);
+        // A failure delivering a microphone signal must leave the stream running.
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
     }
 }
 
