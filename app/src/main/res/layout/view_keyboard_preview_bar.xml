@@ -12,14 +12,15 @@
         android:background="@color/velvet_keyboard_outline" />
 
     <LinearLayout
+        android:id="@+id/previewBarContentRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:minHeight="52dp"
         android:orientation="horizontal"
-        android:paddingStart="4dp"
+        android:paddingLeft="4dp"
         android:paddingTop="4dp"
-        android:paddingEnd="4dp"
+        android:paddingRight="4dp"
         android:paddingBottom="4dp">
 
         <ImageButton

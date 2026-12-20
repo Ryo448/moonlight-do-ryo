@@ -27,6 +27,13 @@ public final class StreamKeyboardPreviewBar extends FrameLayout {
         void onImmediateEnter();
     }
 
+    private final View contentRow;
+    private final int basePaddingLeft;
+    private final int basePaddingTop;
+    private final int basePaddingRight;
+    private final int basePaddingBottom;
+    private int insetLeftPx;
+    private int insetRightPx;
     private final View instantContainer;
     private final ThreeLineScrollView instantScroll;
     private final TextView instantText;
@@ -40,6 +47,12 @@ public final class StreamKeyboardPreviewBar extends FrameLayout {
     public StreamKeyboardPreviewBar(Context context, final Listener listener) {
         super(context);
         LayoutInflater.from(context).inflate(R.layout.view_keyboard_preview_bar, this, true);
+
+        contentRow = findViewById(R.id.previewBarContentRow);
+        basePaddingLeft = Math.max(contentRow.getPaddingLeft(), contentRow.getPaddingStart());
+        basePaddingTop = contentRow.getPaddingTop();
+        basePaddingRight = Math.max(contentRow.getPaddingRight(), contentRow.getPaddingEnd());
+        basePaddingBottom = contentRow.getPaddingBottom();
 
         instantContainer = findViewById(R.id.previewInstantContainer);
         instantScroll = findViewById(R.id.previewInstantScroll);
@@ -105,6 +118,21 @@ public final class StreamKeyboardPreviewBar extends FrameLayout {
         });
 
         setInputMode(KeyboardInputMode.INSTANT);
+    }
+
+    public void setHorizontalInsets(int leftPx, int rightPx) {
+        int clampedLeft = Math.max(0, leftPx);
+        int clampedRight = Math.max(0, rightPx);
+        if (clampedLeft == insetLeftPx && clampedRight == insetRightPx) {
+            return;
+        }
+        insetLeftPx = clampedLeft;
+        insetRightPx = clampedRight;
+        contentRow.setPadding(
+                basePaddingLeft + insetLeftPx,
+                basePaddingTop,
+                basePaddingRight + insetRightPx,
+                basePaddingBottom);
     }
 
     public void setInputMode(KeyboardInputMode mode) {

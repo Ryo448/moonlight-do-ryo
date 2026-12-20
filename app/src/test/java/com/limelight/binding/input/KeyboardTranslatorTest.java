@@ -20,4 +20,12 @@ public class KeyboardTranslatorTest {
         assertEquals((short) 0x801B, KeyboardTranslator.translateKeyCode(KeyEvent.KEYCODE_ESCAPE));
         assertEquals((short) 0x802E, KeyboardTranslator.translateKeyCode(KeyEvent.KEYCODE_FORWARD_DEL));
     }
+
+    @Test
+    public void translatesFunctionKeysF1ToF12() {
+        for (int i = 0; i < 12; i++) {
+            assertEquals((short) (0x8070 + i),
+                    KeyboardTranslator.translateKeyCode(KeyEvent.KEYCODE_F1 + i));
+        }
+    }
 }

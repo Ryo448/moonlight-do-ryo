@@ -53,6 +53,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
 import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -176,6 +177,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private ViewTreeObserver.OnGlobalLayoutListener legacyImeLayoutListener;
     private double baseDesiredAspectRatio;
     private int currentImeBottom = 0;
+    private int currentPreviewLeftInset = 0;
+    private int currentPreviewRightInset = 0;
+    private int currentNavBottomInset = 0;
     private boolean imeVisible = false;
     private boolean keyboardSessionActive = false;
     private boolean imeHasBeenVisibleInSession = false;
@@ -740,6 +744,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void onFunctionKey(int keyCode) {
+                if (connected) {
+                    pressMenuKey(keyCode, getModifierState());
+                }
+            }
+
+            @Override
             public void onModifier(StreamKeyboardMenu.Modifier modifier) {
                 toggleMenuModifier(modifier);
             }
@@ -996,6 +1007,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // Set requested orientation for possible new screen size
         setPreferredOrientationForCurrentDisplay();
+        if (rootOverlayContainer != null) {
+            ViewCompat.requestApplyInsets(rootOverlayContainer);
+        }
         updateStreamViewAspectRatio();
         if (streamViewport != null) {
             streamViewport.post(new Runnable() {
@@ -2132,7 +2146,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 @Override
                 public WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat windowInsets) {
                     int imeBottom = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-                    handleImeHeightChanged(imeBottom);
+                    Insets visibleEdges = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.systemBars() |
+                                    WindowInsetsCompat.Type.displayCutout() |
+                                    WindowInsetsCompat.Type.ime());
+                    Insets visibleNav = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
+                    Insets stableNav = windowInsets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars());
+                    int leftInset = Math.max(visibleEdges.left, stableNav.left);
+                    int rightInset = Math.max(visibleEdges.right, stableNav.right);
+                    int navBottom = Math.max(visibleNav.bottom, stableNav.bottom);
+                    handleKeyboardInsetsChanged(imeBottom, leftInset, rightInset, navBottom);
                     return windowInsets;
                 }
             });
@@ -2142,6 +2165,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             legacyImeLayoutListener = new ViewTreeObserver.OnGlobalLayoutListener() {
                 private final Rect visibleFrame = new Rect();
                 private int lastLegacyImeBottom = -1;
+                private int lastLegacyLeftInset = -1;
+                private int lastLegacyRightInset = -1;
+                private int lastLegacyNavBottom = -1;
 
                 @Override
                 public void onGlobalLayout() {
@@ -2149,14 +2175,45 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     int screenHeight = decorView.getHeight();
                     int diff = screenHeight - visibleFrame.bottom;
                     int imeBottom = diff > screenHeight * 0.15f ? diff : 0;
-                    if (imeBottom != lastLegacyImeBottom) {
+                    int leftInset = Math.max(0, visibleFrame.left);
+                    int rightInset = Math.max(0, decorView.getWidth() - visibleFrame.right);
+                    int navBottom = imeBottom == 0 ? Math.max(0, diff) : 0;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        android.view.WindowInsets rootInsets = decorView.getRootWindowInsets();
+                        if (rootInsets != null) {
+                            leftInset = Math.max(leftInset, rootInsets.getStableInsetLeft());
+                            rightInset = Math.max(rightInset, rootInsets.getStableInsetRight());
+                            navBottom = Math.max(navBottom, rootInsets.getStableInsetBottom());
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && rootInsets.getDisplayCutout() != null) {
+                                leftInset = Math.max(leftInset, rootInsets.getDisplayCutout().getSafeInsetLeft());
+                                rightInset = Math.max(rightInset, rootInsets.getDisplayCutout().getSafeInsetRight());
+                            }
+                        }
+                    }
+                    if (imeBottom != lastLegacyImeBottom ||
+                            leftInset != lastLegacyLeftInset ||
+                            rightInset != lastLegacyRightInset ||
+                            navBottom != lastLegacyNavBottom) {
                         lastLegacyImeBottom = imeBottom;
-                        handleImeHeightChanged(imeBottom);
+                        lastLegacyLeftInset = leftInset;
+                        lastLegacyRightInset = rightInset;
+                        lastLegacyNavBottom = navBottom;
+                        handleKeyboardInsetsChanged(imeBottom, leftInset, rightInset, navBottom);
                     }
                 }
             };
             decorView.getViewTreeObserver().addOnGlobalLayoutListener(legacyImeLayoutListener);
         }
+    }
+
+    private void handleKeyboardInsetsChanged(int imeBottom, int leftInset, int rightInset, int navBottom) {
+        currentPreviewLeftInset = Math.max(0, leftInset);
+        currentPreviewRightInset = Math.max(0, rightInset);
+        currentNavBottomInset = Math.max(0, navBottom);
+        if (keyboardPreviewBar != null) {
+            keyboardPreviewBar.setHorizontalInsets(currentPreviewLeftInset, currentPreviewRightInset);
+        }
+        handleImeHeightChanged(imeBottom);
     }
 
     private void handleImeHeightChanged(int imeBottom) {
@@ -2193,14 +2250,17 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 ? keyboardPreviewBar.getHeight()
                 : 0;
 
+        keyboardPreviewBar.setHorizontalInsets(currentPreviewLeftInset, currentPreviewRightInset);
+        int previewBottomMargin = Math.max(currentImeBottom, currentNavBottomInset);
+
         FrameLayout.LayoutParams previewLp = (FrameLayout.LayoutParams) keyboardPreviewBar.getLayoutParams();
-        if (previewLp.bottomMargin != currentImeBottom) {
-            previewLp.bottomMargin = currentImeBottom;
+        if (previewLp.bottomMargin != previewBottomMargin) {
+            previewLp.bottomMargin = previewBottomMargin;
             keyboardPreviewBar.setLayoutParams(previewLp);
         }
 
         int viewportBottomMargin = (keyboardSessionActive || imeVisible)
-                ? currentImeBottom + previewHeight
+                ? previewBottomMargin + previewHeight
                 : 0;
         FrameLayout.LayoutParams viewportLp = (FrameLayout.LayoutParams) streamViewport.getLayoutParams();
         if (viewportLp.bottomMargin != viewportBottomMargin) {
@@ -2232,6 +2292,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         keyboardPreviewBar.clearText();
         keyboardPreviewBar.setInputMode(prefConfig.keyboardInputMode);
         keyboardPreviewBar.setVisibility(View.VISIBLE);
+        if (rootOverlayContainer != null) {
+            ViewCompat.requestApplyInsets(rootOverlayContainer);
+        }
         updateStreamViewportForKeyboard();
 
         if (prefConfig.keyboardOrientation == PreferenceConfiguration.KeyboardOrientation.PORTRAIT &&

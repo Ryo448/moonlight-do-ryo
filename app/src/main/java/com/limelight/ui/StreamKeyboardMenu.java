@@ -39,6 +39,12 @@ public final class StreamKeyboardMenu extends ViewGroup {
     private static final int HANDLE_ALPHA_IDLE = 0xB8;
     private static final int HANDLE_ALPHA_ACTIVE = 0xEE;
     private static final int CHIP_TEXT_COLOR = 0xFFFFE8EC;
+    private static final int[] FUNCTION_KEY_CODES = {
+            KeyEvent.KEYCODE_F1, KeyEvent.KEYCODE_F2, KeyEvent.KEYCODE_F3,
+            KeyEvent.KEYCODE_F4, KeyEvent.KEYCODE_F5, KeyEvent.KEYCODE_F6,
+            KeyEvent.KEYCODE_F7, KeyEvent.KEYCODE_F8, KeyEvent.KEYCODE_F9,
+            KeyEvent.KEYCODE_F10, KeyEvent.KEYCODE_F11, KeyEvent.KEYCODE_F12
+    };
 
     public enum Modifier {
         WIN("Win", KeyEvent.KEYCODE_META_LEFT, KeyboardPacket.MODIFIER_META),
@@ -73,6 +79,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
         void onTab();
         void onDelete();
         void onPrintScreen();
+        void onFunctionKey(int keyCode);
         void onModifier(Modifier modifier);
         void onTouchModeSettings();
         void onKeyboardSettings();
@@ -128,6 +135,8 @@ public final class StreamKeyboardMenu extends ViewGroup {
     private final LinearLayout spectatorPanel;
     private final LinearLayout specialDisclosure;
     private final LinearLayout specialKeys;
+    private final LinearLayout specialKeysContent;
+    private final LinearLayout functionKeysContent;
     private final LinearLayout settingsDisclosure;
     private final LinearLayout settingsPanel;
     private final LinearLayout settingsBack;
@@ -226,11 +235,16 @@ public final class StreamKeyboardMenu extends ViewGroup {
                 null,
                 settingsChevron);
 
-        // Sub-panel: Special Keys (2x2 actions + divider + 2x2 modifiers)
+        // Sub-panel: Special Keys (2x2 actions + Fn + divider + 2x2 modifiers) & Function Keys (F1-F12)
         specialKeys = addPanel();
         specialKeys.setVisibility(GONE);
         specialDisclosure.setOnClickListener(view ->
                 setActiveSubPanel(activeSubPanel == specialKeys ? null : specialKeys));
+
+        specialKeysContent = new LinearLayout(context);
+        specialKeysContent.setOrientation(LinearLayout.VERTICAL);
+        specialKeys.addView(specialKeysContent, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         LinearLayout actionRow1 = createGridRow();
         actionRow1.addView(createActionKeyTile(0, "Esc", true, 0, view -> {
@@ -242,7 +256,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
             listener.onTab();
             closeMenus();
         }), gridItemParams(false));
-        specialKeys.addView(actionRow1);
+        specialKeysContent.addView(actionRow1);
 
         LinearLayout actionRow2 = createGridRow();
         LinearLayout.LayoutParams actionRow2Params = new LinearLayout.LayoutParams(
@@ -259,9 +273,14 @@ public final class StreamKeyboardMenu extends ViewGroup {
             listener.onPrintScreen();
             closeMenus();
         }), gridItemParams(false));
-        specialKeys.addView(actionRow2, actionRow2Params);
+        specialKeysContent.addView(actionRow2, actionRow2Params);
 
-        addDivider(specialKeys);
+        LinearLayout.LayoutParams fnTileParams = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        fnTileParams.topMargin = dp(6);
+        specialKeysContent.addView(createFnDisclosureTile(context), fnTileParams);
+
+        addDivider(specialKeysContent);
 
         chips = new LinearLayout(context);
         chips.setOrientation(LinearLayout.HORIZONTAL);
@@ -294,8 +313,58 @@ public final class StreamKeyboardMenu extends ViewGroup {
             chips.addView(chip, new LinearLayout.LayoutParams(targetSize, targetSize));
             modifierChips[i] = chip;
         }
-        specialKeys.addView(modRow1);
-        specialKeys.addView(modRow2, modRow2Params);
+        specialKeysContent.addView(modRow1);
+        specialKeysContent.addView(modRow2, modRow2Params);
+
+        functionKeysContent = new LinearLayout(context);
+        functionKeysContent.setOrientation(LinearLayout.VERTICAL);
+        functionKeysContent.setVisibility(GONE);
+        specialKeys.addView(functionKeysContent, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        LinearLayout fnBackRow = new LinearLayout(context);
+        fnBackRow.setGravity(Gravity.CENTER_VERTICAL);
+        fnBackRow.setMinimumHeight(targetSize);
+        fnBackRow.setFocusable(false);
+        fnBackRow.setPadding(dp(8), dp(6), dp(10), dp(6));
+        fnBackRow.setBackground(selectableRowBackground(12));
+        fnBackRow.setContentDescription(context.getString(R.string.stream_keyboard_fn_back));
+        ImageView fnBackChevron = createChevron();
+        fnBackChevron.setRotation(180);
+        LinearLayout.LayoutParams fnBackChevronParams = new LinearLayout.LayoutParams(dp(16), dp(16));
+        fnBackChevronParams.setMarginEnd(dp(8));
+        fnBackRow.addView(fnBackChevron, fnBackChevronParams);
+        TextView fnBackTitle = label(13.5f, textColor);
+        fnBackTitle.setTypeface(mediumTypeface);
+        fnBackTitle.setText(R.string.stream_keyboard_fn);
+        fnBackRow.addView(fnBackTitle, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        TextView fnBackRange = label(10.5f, secondaryTextColor);
+        fnBackRange.setTypeface(monoBoldTypeface);
+        fnBackRange.setText(R.string.stream_keyboard_fn_range);
+        fnBackRange.setPadding(dp(6), dp(2), dp(6), dp(2));
+        fnBackRange.setBackground(shape(keycapBgColor, tileOutlineColor, 6));
+        fnBackRange.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        fnBackRow.addView(fnBackRange);
+        fnBackRow.setOnClickListener(view -> setFunctionKeysVisible(false));
+        functionKeysContent.addView(fnBackRow, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        for (int row = 0; row < 4; row++) {
+            LinearLayout fnRow = createGridRow();
+            for (int col = 0; col < 3; col++) {
+                int index = row * 3 + col;
+                final int keyCode = FUNCTION_KEY_CODES[index];
+                String keyLabel = "F" + (index + 1);
+                fnRow.addView(createActionKeyTile(0, keyLabel, true, 0, view -> {
+                    listener.onFunctionKey(keyCode);
+                    closeMenus();
+                }), gridItemParams(col < 2));
+            }
+            LinearLayout.LayoutParams fnRowParams = new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            fnRowParams.topMargin = dp(6);
+            functionKeysContent.addView(fnRow, fnRowParams);
+        }
 
         // Sub-panel: Settings
         settingsPanel = addPanel();
@@ -804,6 +873,37 @@ public final class StreamKeyboardMenu extends ViewGroup {
         return tile;
     }
 
+    private LinearLayout createFnDisclosureTile(Context context) {
+        LinearLayout tile = new LinearLayout(context);
+        tile.setOrientation(LinearLayout.HORIZONTAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setMinimumHeight(dp(48));
+        tile.setFocusable(false);
+        tile.setPadding(dp(12), dp(6), dp(10), dp(6));
+        tile.setBackground(tileBackground(tileColor, tileOutlineColor, 12));
+        tile.setContentDescription(context.getString(R.string.stream_keyboard_fn_cd));
+
+        TextView title = label(13f, textColor);
+        title.setTypeface(monoBoldTypeface);
+        title.setText(R.string.stream_keyboard_fn);
+        tile.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView rangeBadge = label(10.5f, secondaryTextColor);
+        rangeBadge.setTypeface(monoBoldTypeface);
+        rangeBadge.setText(R.string.stream_keyboard_fn_range);
+        rangeBadge.setPadding(dp(6), dp(2), dp(6), dp(2));
+        rangeBadge.setBackground(shape(keycapBgColor, tileOutlineColor, 6));
+        rangeBadge.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        badgeParams.setMarginEnd(dp(6));
+        tile.addView(rangeBadge, badgeParams);
+
+        tile.addView(createChevron(), new LinearLayout.LayoutParams(dp(16), dp(16)));
+        tile.setOnClickListener(view -> setFunctionKeysVisible(true));
+        return tile;
+    }
+
     private LinearLayout createModifierTile(int index, Modifier modifier, Listener listener) {
         Context context = getContext();
         LinearLayout tile = new LinearLayout(context);
@@ -1008,9 +1108,20 @@ public final class StreamKeyboardMenu extends ViewGroup {
         return background;
     }
 
+    private void setFunctionKeysVisible(boolean visible) {
+        specialKeysContent.setVisibility(visible ? GONE : VISIBLE);
+        functionKeysContent.setVisibility(visible ? VISIBLE : GONE);
+        popup.scrollTo(0, 0);
+        requestLayout();
+    }
+
     private void setActiveSubPanel(LinearLayout target) {
         activeSubPanel = target;
         specialKeys.setVisibility(target == specialKeys ? VISIBLE : GONE);
+        if (target != specialKeys) {
+            specialKeysContent.setVisibility(VISIBLE);
+            functionKeysContent.setVisibility(GONE);
+        }
         settingsPanel.setVisibility(target == settingsPanel ? VISIBLE : GONE);
         specialDisclosure.setSelected(target == specialKeys);
         settingsDisclosure.setSelected(target == settingsPanel);

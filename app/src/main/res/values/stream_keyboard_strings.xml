@@ -42,6 +42,10 @@
     <string name="stream_keyboard_tab">Tab</string>
     <string name="stream_keyboard_print_short">Print</string>
     <string name="stream_keyboard_print_screen">Print Screen</string>
+    <string name="stream_keyboard_fn">Fn</string>
+    <string name="stream_keyboard_fn_range">F1–F12</string>
+    <string name="stream_keyboard_fn_cd">Function keys F1 to F12</string>
+    <string name="stream_keyboard_fn_back">Back to special keys</string>
     <string name="stream_menu_keyboard">Keyboard</string>
     <string name="stream_kb_settings_title">Keyboard settings</string>
     <string name="stream_kb_section_trigger">How to open keyboard</string>

@@ -42,6 +42,10 @@
     <string name="stream_keyboard_tab">Tab</string>
     <string name="stream_keyboard_print_short">Print</string>
     <string name="stream_keyboard_print_screen">Print Screen</string>
+    <string name="stream_keyboard_fn">Fn</string>
+    <string name="stream_keyboard_fn_range">F1–F12</string>
+    <string name="stream_keyboard_fn_cd">Teclas de função F1 a F12</string>
+    <string name="stream_keyboard_fn_back">Voltar às teclas especiais</string>
     <string name="stream_menu_keyboard">Teclado</string>
     <string name="stream_kb_settings_title">Configurações do teclado</string>
     <string name="stream_kb_section_trigger">Como abrir o teclado</string>
