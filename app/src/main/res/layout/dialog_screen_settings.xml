@@ -166,6 +166,7 @@
 
         <!-- Section 2: Screen orientation -->
         <TextView
+            android:id="@+id/screenOrientSectionTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"

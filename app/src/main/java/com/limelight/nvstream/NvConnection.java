@@ -637,8 +637,12 @@ public class NvConnection {
         return MoonBridge.getHostFeatureFlags();
     }
 
+    public static boolean canSendLocalCursorMode(boolean enabled, boolean inputEnabled, boolean isMonkey) {
+        return (!enabled && !isMonkey) || (inputEnabled && !isMonkey);
+    }
+
     public int sendLocalCursorMode(boolean enabled) {
-        if (canSendControls()) {
+        if (canSendLocalCursorMode(enabled, inputEnabled, isMonkey)) {
             return MoonBridge.sendLocalCursorMode(enabled);
         }
         else {

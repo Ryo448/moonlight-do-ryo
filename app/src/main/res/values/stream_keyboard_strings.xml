@@ -37,6 +37,9 @@
     <string name="stream_touch_mode_native_title">Touchscreen</string>
     <string name="stream_touch_mode_native_short">Touchscreen</string>
     <string name="stream_touch_mode_native_desc">Uses the PC like a tablet touchscreen, with native multi-touch and direct gestures.</string>
+    <string name="stream_touch_show_host_cursor_title">Show host cursor</string>
+    <string name="stream_touch_show_host_cursor_desc">Renders the PC cursor directly in the video stream instead of the local cursor. Useful for mods or controllers that move the cursor on the host.</string>
+    <string name="stream_touch_mode_summary_with_host_cursor">%1$s · Host cursor</string>
     <string name="stream_touch_mode_changed">Touch mode: %1$s</string>
     <string name="stream_keyboard_delete">Delete</string>
     <string name="stream_keyboard_tab">Tab</string>

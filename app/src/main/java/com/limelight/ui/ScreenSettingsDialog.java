@@ -57,13 +57,24 @@ public final class ScreenSettingsDialog {
             final PreferenceConfiguration config,
             final Listener listener,
             final Runnable onDismiss) {
+        return show(activity, config, false, listener, onDismiss);
+    }
+
+    public static AlertDialog show(
+            final Activity activity,
+            final PreferenceConfiguration config,
+            final boolean orientationOnly,
+            final Listener listener,
+            final Runnable onDismiss) {
         if (activity == null || activity.isFinishing() || config == null) {
             return null;
         }
 
         final View root = LayoutInflater.from(activity).inflate(R.layout.dialog_screen_settings, null);
         final AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.stream_screen_settings_title)
+                .setTitle(orientationOnly
+                        ? R.string.stream_screen_section_orientation
+                        : R.string.stream_screen_settings_title)
                 .setView(root)
                 .setPositiveButton(android.R.string.ok, null)
                 .create();
@@ -72,6 +83,13 @@ public final class ScreenSettingsDialog {
 
         final MaterialSwitch zoomSwitch = root.findViewById(R.id.screenAllowZoomSwitch);
         final MaterialCardView zoomCard = root.findViewById(R.id.screenAllowZoomCard);
+        final MaterialSwitch fitSwitch = root.findViewById(R.id.screenFit16by9Switch);
+        final MaterialCardView fitCard = root.findViewById(R.id.screenFit16by9Card);
+        if (orientationOnly) {
+            zoomCard.setVisibility(View.GONE);
+            fitCard.setVisibility(View.GONE);
+            root.findViewById(R.id.screenOrientSectionTitle).setVisibility(View.GONE);
+        }
         zoomSwitch.setChecked(config.allowScreenZoom);
         styleZoomCard(activity, root, config.allowScreenZoom);
         zoomSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -90,8 +108,6 @@ public final class ScreenSettingsDialog {
             }
         });
 
-        final MaterialSwitch fitSwitch = root.findViewById(R.id.screenFit16by9Switch);
-        final MaterialCardView fitCard = root.findViewById(R.id.screenFit16by9Card);
         fitSwitch.setChecked(config.fit16by9);
         styleFitCard(activity, root, config.fit16by9);
         fitSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {

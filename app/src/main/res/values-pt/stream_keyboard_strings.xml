@@ -37,6 +37,9 @@
     <string name="stream_touch_mode_native_title">Modo tela sensível</string>
     <string name="stream_touch_mode_native_short">Tela sensível</string>
     <string name="stream_touch_mode_native_desc">Controla o PC como se a tela fosse um tablet sensível ao toque, com gestos nativos.</string>
+    <string name="stream_touch_show_host_cursor_title">Exibir cursor do host</string>
+    <string name="stream_touch_show_host_cursor_desc">Renderiza o cursor do computador direto no vídeo em vez do cursor local. Útil para mods e controles que movem o cursor no PC.</string>
+    <string name="stream_touch_mode_summary_with_host_cursor">%1$s · Cursor do host</string>
     <string name="stream_touch_mode_changed">Modo de toque: %1$s</string>
     <string name="stream_keyboard_delete">Delete</string>
     <string name="stream_keyboard_tab">Tab</string>

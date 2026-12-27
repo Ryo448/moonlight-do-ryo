@@ -161,6 +161,7 @@ public class PreferenceConfiguration {
     private static final String FLIP_FACE_BUTTONS_PREF_STRING = "checkbox_flip_face_buttons";
     static final String TOUCHSCREEN_TRACKPAD_PREF_STRING = "checkbox_touchscreen_trackpad";
     public static final String TOUCH_MODE_PREF_STRING = "velvet_touch_mode";
+    public static final String SHOW_HOST_CURSOR_PREF_STRING = "velvet_show_host_cursor";
     public static final String KEYBOARD_TRIGGER_MODE_PREF_STRING = "velvet_keyboard_trigger_mode";
     public static final String KEYBOARD_INPUT_MODE_PREF_STRING = "velvet_keyboard_input_mode";
     public static final String KEYBOARD_LOCK_TOUCH_PREF_STRING = "velvet_keyboard_lock_touch";
@@ -280,6 +281,7 @@ public class PreferenceConfiguration {
     public int vibrateFallbackToDeviceStrength;
     public boolean touchscreenTrackpad;
     public TouchMode touchMode;
+    public boolean showHostCursor;
     public KeyboardTriggerMode keyboardTriggerMode;
     public KeyboardInputMode keyboardInputMode;
     public boolean lockTouchWhileTyping;
@@ -628,6 +630,13 @@ public class PreferenceConfiguration {
                 .apply();
     }
 
+    public static void writeShowHostCursor(Context context, boolean showHostCursor) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putBoolean(SHOW_HOST_CURSOR_PREF_STRING, showHostCursor)
+                .apply();
+    }
+
     public static void writeKeyboardTriggerMode(Context context, KeyboardTriggerMode mode) {
         PreferenceManager.getDefaultSharedPreferences(context)
                 .edit()
@@ -857,6 +866,7 @@ public class PreferenceConfiguration {
             config.touchscreenTrackpad = prefs.getBoolean(TOUCHSCREEN_TRACKPAD_PREF_STRING, DEFAULT_TOUCHSCREEN_TRACKPAD);
             config.touchMode = config.touchscreenTrackpad ? TouchMode.TRACKPAD : TouchMode.NATIVE_TOUCH;
         }
+        config.showHostCursor = prefs.getBoolean(SHOW_HOST_CURSOR_PREF_STRING, false);
         config.keyboardTriggerMode = KeyboardTriggerMode.fromPrefValue(
                 prefs.getString(KEYBOARD_TRIGGER_MODE_PREF_STRING, KeyboardTriggerMode.THREE_FINGERS.prefValue));
         config.keyboardInputMode = KeyboardInputMode.fromPrefValue(

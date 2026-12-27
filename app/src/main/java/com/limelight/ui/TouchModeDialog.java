@@ -6,6 +6,7 @@ import android.content.DialogInterface;
 import android.content.res.ColorStateList;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.CompoundButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -18,6 +19,7 @@ import androidx.core.widget.ImageViewCompat;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.limelight.R;
 import com.limelight.preferences.PreferenceConfiguration.TouchMode;
 
@@ -29,6 +31,7 @@ public final class TouchModeDialog {
 
     public interface Listener {
         void onTouchModeSelected(TouchMode mode);
+        void onShowHostCursorChanged(boolean showHostCursor);
     }
 
     private TouchModeDialog() {
@@ -59,18 +62,19 @@ public final class TouchModeDialog {
     public static AlertDialog show(
             final Activity activity,
             final TouchMode currentMode,
+            final boolean showHostCursor,
             final Listener listener,
             final Runnable onDismiss) {
         if (activity == null || activity.isFinishing()) {
             return null;
         }
 
-        View root = LayoutInflater.from(activity).inflate(R.layout.dialog_touch_mode, null);
+        final View root = LayoutInflater.from(activity).inflate(R.layout.dialog_touch_mode, null);
 
         final AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.stream_touch_mode_title)
                 .setView(root)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null)
                 .create();
 
         bindOptionCard(
@@ -114,6 +118,26 @@ public final class TouchModeDialog {
                 currentMode == TouchMode.NATIVE_TOUCH,
                 listener,
                 dialog);
+
+        final MaterialCardView hostCursorCard = root.findViewById(R.id.touchModeShowHostCursorCard);
+        final MaterialSwitch hostCursorSwitch = root.findViewById(R.id.touchModeShowHostCursorSwitch);
+        hostCursorSwitch.setChecked(showHostCursor);
+        styleSwitchCard(activity, root, showHostCursor);
+        hostCursorSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                styleSwitchCard(activity, root, isChecked);
+                if (listener != null) {
+                    listener.onShowHostCursorChanged(isChecked);
+                }
+            }
+        });
+        hostCursorCard.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hostCursorSwitch.toggle();
+            }
+        });
 
         dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override
@@ -189,5 +213,42 @@ public final class TouchModeDialog {
                 dialog.dismiss();
             }
         });
+    }
+
+    private static void styleSwitchCard(Context context, View root, boolean active) {
+        MaterialCardView card = root.findViewById(R.id.touchModeShowHostCursorCard);
+        View iconBg = root.findViewById(R.id.touchModeShowHostCursorIconBg);
+        ImageView icon = root.findViewById(R.id.touchModeShowHostCursorIcon);
+        TextView title = root.findViewById(R.id.touchModeShowHostCursorTitle);
+        TextView desc = root.findViewById(R.id.touchModeShowHostCursorDesc);
+
+        int bgColor = ContextCompat.getColor(
+                context,
+                active ? R.color.velvet_primary_container : R.color.velvet_surface_container);
+        int strokeColor = ContextCompat.getColor(
+                context,
+                active ? R.color.velvet_primary : R.color.velvet_outline_variant);
+        int tileColor = ContextCompat.getColor(
+                context,
+                active ? R.color.velvet_primary : R.color.velvet_surface_container_highest);
+        int iconTint = ContextCompat.getColor(
+                context,
+                active ? R.color.velvet_on_primary : R.color.velvet_on_surface);
+        int titleColor = ContextCompat.getColor(
+                context,
+                active ? R.color.velvet_on_primary_container : R.color.velvet_on_surface);
+        int descColor = ContextCompat.getColor(
+                context,
+                active ? R.color.velvet_on_primary_container : R.color.velvet_on_surface_variant);
+
+        float density = context.getResources().getDisplayMetrics().density;
+        card.setCardBackgroundColor(bgColor);
+        card.setStrokeColor(strokeColor);
+        card.setStrokeWidth(Math.max(1, Math.round((active ? 1.5f : 1f) * density)));
+
+        ViewCompat.setBackgroundTintList(iconBg, ColorStateList.valueOf(tileColor));
+        ImageViewCompat.setImageTintList(icon, ColorStateList.valueOf(iconTint));
+        title.setTextColor(titleColor);
+        desc.setTextColor(descColor);
     }
 }

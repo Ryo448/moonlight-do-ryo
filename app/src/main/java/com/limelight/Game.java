@@ -157,6 +157,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private boolean hostSupportsLocalCursor = false;
     private volatile boolean hostSupportsClipboardSync = false;
     private boolean localCursorModeActive = false;
+    private boolean localCursorModeSyncedToHost = false;
     private AlertDialog touchModeDialog;
     private AlertDialog keyboardSettingsDialog;
     private AlertDialog screenSettingsDialog;
@@ -761,10 +762,21 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 touchModeDialog = TouchModeDialog.show(
                         Game.this,
                         prefConfig.touchMode,
+                        prefConfig.showHostCursor,
                         new TouchModeDialog.Listener() {
                             @Override
                             public void onTouchModeSelected(PreferenceConfiguration.TouchMode mode) {
                                 applyTouchMode(mode);
+                            }
+
+                            @Override
+                            public void onShowHostCursorChanged(boolean showHostCursor) {
+                                PreferenceConfiguration.writeShowHostCursor(Game.this, showHostCursor);
+                                prefConfig.showHostCursor = showHostCursor;
+                                if (streamKeyboardMenu != null) {
+                                    streamKeyboardMenu.setTouchMode(prefConfig.touchMode, prefConfig.showHostCursor);
+                                }
+                                updateLocalCursorMode();
                             }
                         },
                         new Runnable() {
@@ -853,6 +865,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 screenSettingsDialog = ScreenSettingsDialog.show(
                         Game.this,
                         prefConfig,
+                        spectatorMode,
                         new ScreenSettingsDialog.Listener() {
                             @Override
                             public void onAllowScreenZoomChanged(boolean allowZoom) {
@@ -970,7 +983,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 enterSpectatorPictureInPicture();
             }
         });
-        streamKeyboardMenu.setTouchMode(prefConfig.touchMode);
+        streamKeyboardMenu.setTouchMode(prefConfig.touchMode, prefConfig.showHostCursor);
         streamKeyboardMenu.setKeyboardInputMode(prefConfig.keyboardInputMode);
         streamKeyboardMenu.setScreenSettings(prefConfig.screenOrientation, prefConfig.allowScreenZoom);
         streamKeyboardMenu.setExtrasSummary(prefConfig.syncClipboard);
@@ -1906,13 +1919,31 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         conn.sendMousePosition(hostX, hostY, (short) refW, (short) refH);
     }
 
-    private void updateLocalCursorMode() {
-        boolean shouldEnable = connected && !spectatorMode &&
+    static boolean shouldEnableLocalCursor(
+            boolean connected,
+            boolean spectatorMode,
+            boolean hostSupportsLocalCursor,
+            boolean showHostCursor,
+            PreferenceConfiguration.TouchMode touchMode,
+            boolean isHidingOverlays) {
+        return connected && !spectatorMode &&
                 hostSupportsLocalCursor &&
-                prefConfig.touchMode == PreferenceConfiguration.TouchMode.TRACKPAD &&
+                !showHostCursor &&
+                touchMode == PreferenceConfiguration.TouchMode.TRACKPAD &&
                 !isHidingOverlays;
+    }
 
-        if (shouldEnable == localCursorModeActive) {
+    private void updateLocalCursorMode() {
+        boolean shouldEnable = shouldEnableLocalCursor(
+                connected,
+                spectatorMode,
+                hostSupportsLocalCursor,
+                prefConfig.showHostCursor,
+                prefConfig.touchMode,
+                isHidingOverlays);
+
+        boolean needsHostSync = connected && hostSupportsLocalCursor && !localCursorModeSyncedToHost;
+        if (shouldEnable == localCursorModeActive && !needsHostSync) {
             syncTouchContextsLocalCursorState();
             return;
         }
@@ -1924,7 +1955,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         syncTouchContextsLocalCursorState();
 
         if (conn != null && connected && hostSupportsLocalCursor) {
-            conn.sendLocalCursorMode(shouldEnable);
+            int result = conn.sendLocalCursorMode(shouldEnable);
+            localCursorModeSyncedToHost = (result == 0);
             if (shouldEnable) {
                 sendLocalCursorPositionToHost();
             }
@@ -1938,8 +1970,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             localCursorView.setLocalCursorEnabled(false);
         }
         syncTouchContextsLocalCursorState();
-        if (wasActive && conn != null && connected && hostSupportsLocalCursor) {
-            conn.sendLocalCursorMode(false);
+        if ((wasActive || !localCursorModeSyncedToHost) && conn != null && connected && hostSupportsLocalCursor) {
+            int result = conn.sendLocalCursorMode(false);
+            localCursorModeSyncedToHost = (result == 0);
         }
     }
 
@@ -2433,7 +2466,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         if (streamKeyboardMenu != null) {
-            streamKeyboardMenu.setTouchMode(mode);
+            streamKeyboardMenu.setTouchMode(mode, prefConfig.showHostCursor);
         }
         String modeLabel = getString(TouchModeDialog.getShortLabelRes(mode));
         displayTransientMessage(getString(R.string.stream_touch_mode_changed, modeLabel));
@@ -3786,6 +3819,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         disableLocalCursorMode();
         cancelActiveNativeTouches(false);
         hostSupportsLocalCursor = false;
+        localCursorModeSyncedToHost = false;
         hostSupportsClipboardSync = false;
         if (localCursorView != null) {
             localCursorView.resetSessionState();
@@ -3987,6 +4021,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 remoteMicrophone.setGain(microphoneGain);
                 updateMicrophoneCapture();
                 hostSupportsLocalCursor = (MoonBridge.getHostFeatureFlags() & MoonBridge.LI_FF_VELVET_LOCAL_CURSOR) != 0;
+                localCursorModeSyncedToHost = false;
                 LimeLog.info("Velvet Local Cursor host support: " + hostSupportsLocalCursor);
                 updateLocalCursorMode();
                 hostSupportsClipboardSync = conn != null && conn.hostSupportsClipboardSync();

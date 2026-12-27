@@ -145,6 +145,8 @@ public final class StreamKeyboardMenu extends ViewGroup {
     private final TextView keyboardModeLabel;
     private final ImageView screenSettingsIcon;
     private final TextView screenSettingsLabel;
+    private final ImageView spectatorOrientationIcon;
+    private final TextView spectatorOrientationLabel;
     private final TextView extrasLabel;
     private final TextView microphoneLabel;
     private LinearLayout activeSubPanel;
@@ -434,13 +436,27 @@ public final class StreamKeyboardMenu extends ViewGroup {
 
         spectatorPanel = addPanel();
         spectatorPanel.setVisibility(GONE);
-        addDisclosureRow(spectatorPanel, context.getString(R.string.stream_spectator_unlock),
-                R.drawable.ic_stream_keyboard, null, null).setOnClickListener(view -> {
+        LinearLayout spectatorUnlockRow = addDisclosureRow(
+                spectatorPanel, context.getString(R.string.stream_spectator_unlock),
+                R.drawable.ic_stream_keyboard, null, null);
+        ((LinearLayout.LayoutParams) spectatorUnlockRow.getLayoutParams()).bottomMargin = dp(4);
+        spectatorUnlockRow.setOnClickListener(view -> {
             closeMenus();
             listener.onUnlockControls();
         });
+        SettingsRowHolder spectatorOrientRow = addSettingsRow(
+                spectatorPanel,
+                R.string.stream_screen_section_orientation,
+                R.drawable.ic_velvet_orient_landscape,
+                true,
+                view -> {
+                    closeMenus();
+                    listener.onScreenSettings();
+                });
+        spectatorOrientationIcon = spectatorOrientRow.icon;
+        spectatorOrientationLabel = spectatorOrientRow.subtitle;
         addDisclosureRow(spectatorPanel, context.getString(R.string.stream_spectator_pip),
-                R.drawable.ic_velvet_orient_landscape, null, null).setOnClickListener(view -> {
+                R.drawable.ic_velvet_pip, null, null).setOnClickListener(view -> {
             closeMenus();
             listener.onSpectatorPictureInPicture();
         });
@@ -513,8 +529,18 @@ public final class StreamKeyboardMenu extends ViewGroup {
     }
 
     public void setTouchMode(TouchMode mode) {
+        setTouchMode(mode, false);
+    }
+
+    public void setTouchMode(TouchMode mode, boolean showHostCursor) {
         touchModeIcon.setImageResource(TouchModeDialog.getIconRes(mode));
-        touchModeLabel.setText(TouchModeDialog.getShortLabelRes(mode));
+        String modeLabel = getContext().getString(TouchModeDialog.getShortLabelRes(mode));
+        if (showHostCursor) {
+            touchModeLabel.setText(getContext().getString(
+                    R.string.stream_touch_mode_summary_with_host_cursor, modeLabel));
+        } else {
+            touchModeLabel.setText(modeLabel);
+        }
     }
 
     public void setKeyboardInputMode(KeyboardInputMode mode) {
@@ -522,13 +548,16 @@ public final class StreamKeyboardMenu extends ViewGroup {
     }
 
     public void setScreenSettings(ScreenOrientation orientation, boolean allowZoom) {
-        screenSettingsIcon.setImageResource(ScreenSettingsDialog.getOrientationIconRes(orientation));
+        int orientIconRes = ScreenSettingsDialog.getOrientationIconRes(orientation);
         String orientLabel = getContext().getString(ScreenSettingsDialog.getOrientationShortLabelRes(orientation));
+        screenSettingsIcon.setImageResource(orientIconRes);
         if (allowZoom) {
             screenSettingsLabel.setText(getContext().getString(R.string.stream_screen_summary_with_zoom, orientLabel));
         } else {
             screenSettingsLabel.setText(orientLabel);
         }
+        spectatorOrientationIcon.setImageResource(orientIconRes);
+        spectatorOrientationLabel.setText(orientLabel);
     }
 
     public void setExtrasSummary(boolean syncClipboard) {
@@ -1013,6 +1042,11 @@ public final class StreamKeyboardMenu extends ViewGroup {
 
     private SettingsRowHolder addSettingsRow(int titleRes, int iconRes, boolean hasBottomMargin,
                                              View.OnClickListener onClick) {
+        return addSettingsRow(settingsPanel, titleRes, iconRes, hasBottomMargin, onClick);
+    }
+
+    private SettingsRowHolder addSettingsRow(LinearLayout targetPanel, int titleRes, int iconRes,
+                                             boolean hasBottomMargin, View.OnClickListener onClick) {
         Context context = getContext();
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1051,7 +1085,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
         if (hasBottomMargin) {
             rowParams.bottomMargin = dp(4);
         }
-        settingsPanel.addView(row, rowParams);
+        targetPanel.addView(row, rowParams);
         return new SettingsRowHolder(icon, subtitle);
     }
 
