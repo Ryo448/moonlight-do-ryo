@@ -329,7 +329,11 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
             return;
         }
         if (h264View.getVisibility() != VISIBLE) {
-            h264View.setVisibility(VISIBLE);
+            handler.post(() -> {
+                if (showing && h264View.getVisibility() != VISIBLE) {
+                    h264View.setVisibility(VISIBLE);
+                }
+            });
         }
         h264View.feedPacket(packet, offset, length, width, height, keyFrame);
     }

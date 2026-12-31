@@ -1227,12 +1227,20 @@ public final class VelvetYouTubeView extends FrameLayout {
     public void applyH264Packet(byte[] packet, int offset, int length, int width, int height, boolean keyFrame) {
         if (currentScreen == Screen.WATCH) {
             if (watchH264View.getVisibility() != VISIBLE) {
-                watchH264View.setVisibility(VISIBLE);
+                handler.post(() -> {
+                    if (currentScreen == Screen.WATCH && watchH264View.getVisibility() != VISIBLE) {
+                        watchH264View.setVisibility(VISIBLE);
+                    }
+                });
             }
             watchH264View.feedPacket(packet, offset, length, width, height, keyFrame);
         } else if (miniPlayerCard.getVisibility() == VISIBLE) {
             if (miniH264View.getVisibility() != VISIBLE) {
-                miniH264View.setVisibility(VISIBLE);
+                handler.post(() -> {
+                    if (miniPlayerCard.getVisibility() == VISIBLE && miniH264View.getVisibility() != VISIBLE) {
+                        miniH264View.setVisibility(VISIBLE);
+                    }
+                });
             }
             miniH264View.feedPacket(packet, offset, length, width, height, keyFrame);
         }
