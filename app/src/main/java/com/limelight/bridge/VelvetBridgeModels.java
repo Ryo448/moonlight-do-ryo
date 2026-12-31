@@ -66,22 +66,15 @@ public final class VelvetBridgeModels {
         public final String artworkHash;
         public final String artworkBase64;
         public final String artworkUrl;
+        public final String videoMode;
+        public final boolean canSwitchVideoMode;
 
         public MediaPlaybackState(VelvetAppId appId, String playbackState, String title, String artist,
                                   String album, long positionMs, long durationMs, double playbackRate,
                                   long updatedAtMs, boolean shuffle, String repeat, int volume, boolean muted,
                                   boolean liked, boolean adPlaying, boolean canSkipAd,
-                                  String artworkHash, String artworkBase64) {
-            this(appId, playbackState, title, artist, album, positionMs, durationMs, playbackRate,
-                    updatedAtMs, shuffle, repeat, volume, muted, liked, adPlaying, canSkipAd,
-                    artworkHash, artworkBase64, null);
-        }
-
-        public MediaPlaybackState(VelvetAppId appId, String playbackState, String title, String artist,
-                                  String album, long positionMs, long durationMs, double playbackRate,
-                                  long updatedAtMs, boolean shuffle, String repeat, int volume, boolean muted,
-                                  boolean liked, boolean adPlaying, boolean canSkipAd,
-                                  String artworkHash, String artworkBase64, String artworkUrl) {
+                                  String artworkHash, String artworkBase64, String artworkUrl,
+                                  String videoMode, boolean canSwitchVideoMode) {
             this.appId = appId;
             this.playbackState = playbackState != null ? playbackState : "stopped";
             this.title = title != null ? title : "";
@@ -101,10 +94,16 @@ public final class VelvetBridgeModels {
             this.artworkHash = artworkHash;
             this.artworkBase64 = artworkBase64;
             this.artworkUrl = artworkUrl;
+            this.videoMode = videoMode;
+            this.canSwitchVideoMode = canSwitchVideoMode;
         }
 
         public boolean isPlaying() {
             return "playing".equalsIgnoreCase(playbackState);
+        }
+
+        public boolean isVideoMode() {
+            return "video".equalsIgnoreCase(videoMode);
         }
 
         public long estimatePositionMs(long nowEpochMs) {
@@ -137,6 +136,32 @@ public final class VelvetBridgeModels {
             this.uri = uri;
             this.kind = kind != null ? kind : "video";
         }
+
+        public boolean isContainer() {
+            return "playlist".equalsIgnoreCase(kind)
+                    || "album".equalsIgnoreCase(kind)
+                    || "channel".equalsIgnoreCase(kind)
+                    || "artist".equalsIgnoreCase(kind);
+        }
+    }
+
+    public static final class ContainerHeader {
+        public final String id;
+        public final String title;
+        public final String subtitle;
+        public final String thumbnailUrl;
+        public final String playAllUri;
+        public final String kind;
+
+        public ContainerHeader(String id, String title, String subtitle,
+                               String thumbnailUrl, String playAllUri, String kind) {
+            this.id = id != null ? id : "";
+            this.title = title != null ? title : "";
+            this.subtitle = subtitle != null ? subtitle : "";
+            this.thumbnailUrl = thumbnailUrl;
+            this.playAllUri = playAllUri;
+            this.kind = kind != null ? kind : "playlist";
+        }
     }
 
     public static final class AppItemsPayload {
@@ -146,15 +171,18 @@ public final class VelvetBridgeModels {
         public final boolean deepControl;
         public final List<MediaItem> items;
         public final String note;
+        public final ContainerHeader container;
 
         public AppItemsPayload(VelvetAppId appId, String requestId, String section,
-                               boolean deepControl, List<MediaItem> items, String note) {
+                               boolean deepControl, List<MediaItem> items, String note,
+                               ContainerHeader container) {
             this.appId = appId;
             this.requestId = requestId != null ? requestId : "";
             this.section = section != null ? section : "home";
             this.deepControl = deepControl;
             this.items = items != null ? items : Collections.emptyList();
             this.note = note;
+            this.container = container;
         }
     }
 }

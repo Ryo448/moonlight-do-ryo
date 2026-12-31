@@ -16,6 +16,12 @@ public final class VelvetBridgeProtocol {
     private VelvetBridgeProtocol() {
     }
 
+    public static VelvetAppId appIdFromVideoCode(int code) {
+        if (code == 1) return VelvetAppId.YOUTUBE;
+        if (code == 2) return VelvetAppId.YOUTUBE_MUSIC;
+        return null;
+    }
+
     public static String buildPairMessage(String pin, String deviceId, String deviceName) {
         try {
             JSONObject obj = new JSONObject();
@@ -99,6 +105,19 @@ public final class VelvetBridgeProtocol {
         }
     }
 
+    public static String buildMediaCommand(VelvetAppId appId, String command, String value) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("type", "media.command");
+            obj.put("appId", appId.id);
+            obj.put("command", command);
+            obj.put("value", value != null ? value : "");
+            return obj.toString();
+        } catch (JSONException e) {
+            return "{}";
+        }
+    }
+
     public static String buildBrowseMessage(VelvetAppId appId, String section, String requestId) {
         try {
             JSONObject obj = new JSONObject();
@@ -125,6 +144,20 @@ public final class VelvetBridgeProtocol {
         }
     }
 
+    public static String buildOpenContainerMessage(VelvetAppId appId, String uri, String browseId, String requestId) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("type", "app.open_container");
+            obj.put("appId", appId.id);
+            obj.put("uri", uri != null ? uri : "");
+            obj.put("browseId", browseId != null ? browseId : "");
+            obj.put("requestId", requestId);
+            return obj.toString();
+        } catch (JSONException e) {
+            return "{}";
+        }
+    }
+
     public static String buildPlayItemMessage(VelvetAppId appId, String itemId, String uri) {
         try {
             JSONObject obj = new JSONObject();
@@ -136,6 +169,23 @@ public final class VelvetBridgeProtocol {
         } catch (JSONException e) {
             return "{}";
         }
+    }
+
+    public static String buildVideoSubscribeMessage(VelvetAppId appId, int maxWidth, int fps) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("type", "video.subscribe");
+            obj.put("appId", appId.id);
+            obj.put("maxWidth", maxWidth);
+            obj.put("fps", fps);
+            return obj.toString();
+        } catch (JSONException e) {
+            return "{}";
+        }
+    }
+
+    public static String buildVideoUnsubscribeMessage() {
+        return "{\"type\":\"video.unsubscribe\"}";
     }
 
     private static String buildSimpleAppMessage(String type, VelvetAppId appId) {
@@ -202,7 +252,9 @@ public final class VelvetBridgeProtocol {
                 root.optBoolean("canSkipAd", false),
                 root.has("artworkHash") && !root.isNull("artworkHash") ? root.optString("artworkHash", null) : null,
                 root.has("artworkBase64") && !root.isNull("artworkBase64") ? root.optString("artworkBase64", null) : null,
-                root.has("artworkUrl") && !root.isNull("artworkUrl") ? root.optString("artworkUrl", null) : null
+                root.has("artworkUrl") && !root.isNull("artworkUrl") ? root.optString("artworkUrl", null) : null,
+                root.has("videoMode") && !root.isNull("videoMode") ? root.optString("videoMode", null) : null,
+                root.optBoolean("canSwitchVideoMode", false)
         );
     }
 
@@ -230,13 +282,26 @@ public final class VelvetBridgeProtocol {
                 ));
             }
         }
+        VelvetBridgeModels.ContainerHeader container = null;
+        JSONObject cObj = root.optJSONObject("container");
+        if (cObj != null) {
+            container = new VelvetBridgeModels.ContainerHeader(
+                    cObj.optString("id", ""),
+                    cObj.optString("title", ""),
+                    cObj.optString("subtitle", ""),
+                    cObj.isNull("thumbnailUrl") ? null : cObj.optString("thumbnailUrl", null),
+                    cObj.isNull("playAllUri") ? null : cObj.optString("playAllUri", null),
+                    cObj.optString("kind", "playlist")
+            );
+        }
         return new VelvetBridgeModels.AppItemsPayload(
                 appId,
                 root.optString("requestId", ""),
                 root.optString("section", "home"),
                 root.optBoolean("deepControl", false),
                 items,
-                root.isNull("note") ? null : root.optString("note", null)
+                root.isNull("note") ? null : root.optString("note", null),
+                container
         );
     }
 }

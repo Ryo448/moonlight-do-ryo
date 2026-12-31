@@ -56,4 +56,18 @@
     <string name="bridge_cd_repeat">Repeat</string>
     <string name="bridge_cd_like">Like</string>
     <string name="bridge_cd_mute">Mute app</string>
+
+    <string name="bridge_mode_music">Music</string>
+    <string name="bridge_mode_video">Video</string>
+    <string name="bridge_chip_home">Home</string>
+    <string name="bridge_chip_playlists">Playlists</string>
+    <string name="bridge_chip_channels">Channels</string>
+    <string name="bridge_chip_artists">Artists</string>
+    <string name="bridge_play_all">Play all</string>
+    <string name="bridge_back">Back</string>
+    <string name="bridge_clear_search">Clear search</string>
+    <string name="bridge_kind_playlist">Playlist</string>
+    <string name="bridge_kind_channel">Channel</string>
+    <string name="bridge_kind_album">Album</string>
+    <string name="bridge_kind_artist">Artist</string>
 </resources>

@@ -21,13 +21,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
+import okio.ByteString;
 
 public final class VelvetBridgeClient {
     private static final String PREFS_NAME = "velvet_bridge_prefs";
@@ -40,6 +45,7 @@ public final class VelvetBridgeClient {
         void onMediaStateUpdated(VelvetBridgeModels.MediaPlaybackState state, Bitmap artwork);
         void onAppItemsReceived(VelvetBridgeModels.AppItemsPayload payload);
         void onInstallPageOpened(VelvetAppId appId, boolean ok, String url);
+        void onVideoFrameReceived(VelvetAppId appId, Bitmap frame);
     }
 
     private final Context appContext;
@@ -51,6 +57,12 @@ public final class VelvetBridgeClient {
     private final Map<VelvetAppId, VelvetBridgeModels.MediaPlaybackState> mediaByApp = new HashMap<>();
     private final String deviceId;
     private final Listener listener;
+    private final ExecutorService videoDecodeExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicReference<byte[]> latestVideoFrame = new AtomicReference<>();
+    private final AtomicBoolean videoDecodeScheduled = new AtomicBoolean(false);
+    private VelvetAppId subscribedVideoApp;
+    private int subscribedVideoMaxWidth = 640;
+    private int subscribedVideoFps = 14;
 
     private String host;
     private int sunshinePort;
@@ -110,6 +122,8 @@ public final class VelvetBridgeClient {
 
     public void disconnect() {
         started = false;
+        subscribedVideoApp = null;
+        latestVideoFrame.set(null);
         mainHandler.removeCallbacks(reconnectRunnable);
         if (activeSocket != null) {
             try {
@@ -201,6 +215,38 @@ public final class VelvetBridgeClient {
         }
     }
 
+    public void sendMediaCommand(VelvetAppId appId, String command, String value) {
+        if (paired && appId != null) {
+            send(VelvetBridgeProtocol.buildMediaCommand(appId, command, value));
+        }
+    }
+
+    public void openContainer(VelvetAppId appId, String uri, String browseId) {
+        if (paired && appId != null) {
+            send(VelvetBridgeProtocol.buildOpenContainerMessage(appId, uri, browseId, UUID.randomUUID().toString()));
+        }
+    }
+
+    public void subscribeVideo(VelvetAppId appId, int maxWidth, int fps) {
+        if (appId == null) {
+            return;
+        }
+        subscribedVideoApp = appId;
+        subscribedVideoMaxWidth = maxWidth;
+        subscribedVideoFps = fps;
+        if (paired) {
+            send(VelvetBridgeProtocol.buildVideoSubscribeMessage(appId, maxWidth, fps));
+        }
+    }
+
+    public void unsubscribeVideo() {
+        if (subscribedVideoApp != null) {
+            subscribedVideoApp = null;
+            latestVideoFrame.set(null);
+            send(VelvetBridgeProtocol.buildVideoUnsubscribeMessage());
+        }
+    }
+
     public void browse(VelvetAppId appId, String section) {
         if (paired && appId != null) {
             send(VelvetBridgeProtocol.buildBrowseMessage(appId, section, UUID.randomUUID().toString()));
@@ -276,6 +322,9 @@ public final class VelvetBridgeClient {
                     lastError = null;
                     if (!agentOnline) {
                         appsById.clear();
+                    } else if (paired && subscribedVideoApp != null) {
+                        send(VelvetBridgeProtocol.buildVideoSubscribeMessage(
+                                subscribedVideoApp, subscribedVideoMaxWidth, subscribedVideoFps));
                     }
                     notifyStatus();
                     break;
@@ -290,6 +339,10 @@ public final class VelvetBridgeClient {
                         }
                         paired = true;
                         lastError = null;
+                        if (subscribedVideoApp != null) {
+                            send(VelvetBridgeProtocol.buildVideoSubscribeMessage(
+                                    subscribedVideoApp, subscribedVideoMaxWidth, subscribedVideoFps));
+                        }
                     } else {
                         paired = false;
                         lastError = root.optString("error", "invalid_pin");
@@ -393,6 +446,52 @@ public final class VelvetBridgeClient {
         @Override
         public void onMessage(WebSocket webSocket, String text) {
             handleMessage(text);
+        }
+
+        @Override
+        public void onMessage(WebSocket webSocket, ByteString bytes) {
+            if (bytes == null || bytes.size() < 2) {
+                return;
+            }
+            latestVideoFrame.set(bytes.toByteArray());
+            if (videoDecodeScheduled.compareAndSet(false, true)) {
+                videoDecodeExecutor.execute(() -> {
+                    try {
+                        byte[] packet = latestVideoFrame.getAndSet(null);
+                        if (packet == null || packet.length < 2) {
+                            return;
+                        }
+                        int appCode = packet[0] & 0xFF;
+                        VelvetAppId appId = VelvetBridgeProtocol.appIdFromVideoCode(appCode);
+                        if (appId == null) {
+                            return;
+                        }
+                        Bitmap bmp = BitmapFactory.decodeByteArray(packet, 1, packet.length - 1);
+                        if (bmp != null) {
+                            mainHandler.post(() -> listener.onVideoFrameReceived(appId, bmp));
+                        }
+                    } finally {
+                        videoDecodeScheduled.set(false);
+                        if (latestVideoFrame.get() != null && videoDecodeScheduled.compareAndSet(false, true)) {
+                            // Drain the newest frame if one arrived during decode.
+                            videoDecodeExecutor.execute(() -> {
+                                try {
+                                    byte[] packet = latestVideoFrame.getAndSet(null);
+                                    if (packet == null || packet.length < 2) return;
+                                    VelvetAppId appId = VelvetBridgeProtocol.appIdFromVideoCode(packet[0] & 0xFF);
+                                    if (appId == null) return;
+                                    Bitmap bmp = BitmapFactory.decodeByteArray(packet, 1, packet.length - 1);
+                                    if (bmp != null) {
+                                        mainHandler.post(() -> listener.onVideoFrameReceived(appId, bmp));
+                                    }
+                                } finally {
+                                    videoDecodeScheduled.set(false);
+                                }
+                            });
+                        }
+                    }
+                });
+            }
         }
 
         @Override

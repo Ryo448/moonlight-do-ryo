@@ -1058,6 +1058,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void onCommand(VelvetAppId appId, String command, String value) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.sendMediaCommand(appId, command, value);
+                }
+            }
+
+            @Override
             public void onWindowAction(VelvetAppId appId, String action) {
                 if (velvetBridgeClient != null) {
                     velvetBridgeClient.controlAppWindow(appId, action);
@@ -1096,6 +1103,27 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             public void onPlayItem(VelvetAppId appId, VelvetBridgeModels.MediaItem item) {
                 if (velvetBridgeClient != null && item != null) {
                     velvetBridgeClient.playItem(appId, item.id, item.uri);
+                }
+            }
+
+            @Override
+            public void onOpenContainer(VelvetAppId appId, VelvetBridgeModels.MediaItem item) {
+                if (velvetBridgeClient != null && item != null) {
+                    velvetBridgeClient.openContainer(appId, item.uri, item.id);
+                }
+            }
+
+            @Override
+            public void onVideoSubscribe(VelvetAppId appId, int maxWidth, int fps) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.subscribeVideo(appId, maxWidth, fps);
+                }
+            }
+
+            @Override
+            public void onVideoUnsubscribe() {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.unsubscribeVideo();
                 }
             }
 
@@ -1171,6 +1199,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         ok ? R.string.bridge_install_opened_toast : R.string.bridge_install_failed_toast,
                         Toast.LENGTH_SHORT
                 ).show();
+            }
+
+            @Override
+            public void onVideoFrameReceived(VelvetAppId appId, android.graphics.Bitmap frame) {
+                if (velvetAppControllerOverlay != null) {
+                    velvetAppControllerOverlay.applyVideoFrame(appId, frame);
+                }
             }
         });
     }

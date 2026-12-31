@@ -56,4 +56,18 @@
     <string name="bridge_cd_repeat">Repetir</string>
     <string name="bridge_cd_like">Curtir</string>
     <string name="bridge_cd_mute">Silenciar app</string>
+
+    <string name="bridge_mode_music">Música</string>
+    <string name="bridge_mode_video">Vídeo</string>
+    <string name="bridge_chip_home">Início</string>
+    <string name="bridge_chip_playlists">Playlists</string>
+    <string name="bridge_chip_channels">Canais</string>
+    <string name="bridge_chip_artists">Artistas</string>
+    <string name="bridge_play_all">Tocar tudo</string>
+    <string name="bridge_back">Voltar</string>
+    <string name="bridge_clear_search">Limpar busca</string>
+    <string name="bridge_kind_playlist">Playlist</string>
+    <string name="bridge_kind_channel">Canal</string>
+    <string name="bridge_kind_album">Álbum</string>
+    <string name="bridge_kind_artist">Artista</string>
 </resources>
