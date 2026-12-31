@@ -161,6 +161,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private int bridgeHttpsPort;
     private String bridgeHostUuid;
     private boolean appControllerExpanded = false;
+    private boolean youtubeOverlayOpen = false;
     private StreamKeyboardPreviewBar keyboardPreviewBar;
     private StreamZoomController streamZoomController;
     private LocalCursorView localCursorView;
@@ -1141,10 +1142,17 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     velvetBridgeClient.subscribeVideo(VelvetAppId.YOUTUBE, 480, 14);
                 }
                 appControllerExpanded = false;
+                youtubeOverlayOpen = false;
                 setPreferredOrientationForCurrentDisplay();
                 if (!spectatorMode && connected) {
                     setInputGrabState(true);
                 }
+            }
+
+            @Override
+            public void onYouTubeVisibilityChanged(boolean visible) {
+                youtubeOverlayOpen = visible;
+                setPreferredOrientationForCurrentDisplay();
             }
 
             @Override
@@ -1166,6 +1174,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
             @Override
             public void onClosed() {
+                youtubeOverlayOpen = false;
+                setPreferredOrientationForCurrentDisplay();
                 if (!spectatorMode && connected) {
                     setInputGrabState(true);
                 }
@@ -1296,7 +1306,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void setPreferredOrientationForCurrentDisplay() {
-        if (appControllerExpanded) {
+        if (appControllerExpanded || youtubeOverlayOpen) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR);
             return;
         }
@@ -1846,6 +1856,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (velvetYouTubePipOverlay != null) {
             velvetYouTubePipOverlay.dismiss();
         }
+        youtubeOverlayOpen = false;
         if (streamViewport != null && streamViewportLayoutListener != null) {
             streamViewport.removeOnLayoutChangeListener(streamViewportLayoutListener);
             streamViewportLayoutListener = null;
@@ -4142,6 +4153,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (velvetYouTubePipOverlay != null) {
             velvetYouTubePipOverlay.dismiss();
         }
+        youtubeOverlayOpen = false;
         hideStreamKeyboardMenu();
         disableLocalCursorMode();
         cancelActiveNativeTouches(false);

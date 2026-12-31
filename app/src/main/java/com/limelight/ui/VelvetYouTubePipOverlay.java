@@ -1,6 +1,7 @@
 package com.limelight.ui;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -14,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
@@ -51,11 +53,15 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
 
     private static final int YT_RED = 0xFFFF0033;
     private static final long AUTO_HIDE_CONTROLS_MS = 3500L;
+    private static final String PREFS_NAME = "velvet_yt_prefs";
+    private static final String KEY_PIP_WIDTH_DP = "pip_width_dp";
 
     private final Listener listener;
+    private final SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Rect safeInsets = new Rect();
     private final int touchSlop;
+    private final ScaleGestureDetector scaleGestureDetector;
     private final OkHttpClient imageClient = new OkHttpClient.Builder()
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
@@ -74,6 +80,11 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
     private boolean hasUserPositioned;
     private boolean controlsVisible;
     private boolean dragging;
+    private boolean scaling;
+    private int scaleStartW;
+    private float resizeDownX;
+    private float resizeDownY;
+    private int resizeStartW;
     private float downRawX;
     private float downRawY;
     private float startTransX;
@@ -96,7 +107,34 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
     public VelvetYouTubePipOverlay(Context context, Listener listener) {
         super(context);
         this.listener = listener;
+        this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        this.scaleGestureDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScaleBegin(ScaleGestureDetector detector) {
+                scaling = true;
+                dragging = false;
+                scaleStartW = currentPipW > 0 ? currentPipW : getWidth();
+                handler.removeCallbacks(hideControlsRunnable);
+                return true;
+            }
+
+            @Override
+            public boolean onScale(ScaleGestureDetector detector) {
+                int targetW = Math.round(scaleStartW * detector.getScaleFactor());
+                applyPipWidthPx(targetW, false);
+                return true;
+            }
+
+            @Override
+            public void onScaleEnd(ScaleGestureDetector detector) {
+                scaling = false;
+                applyPipWidthPx(currentPipW, true);
+                if (controlsVisible) {
+                    scheduleAutoHide();
+                }
+            }
+        });
 
         setVisibility(GONE);
         setBackground(roundedShape(0xFF000000, Color.TRANSPARENT, 14));
@@ -169,6 +207,42 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
         centerRow.addView(nextBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
         controlsOverlay.addView(centerRow, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+
+        // 1-finger bottom-right resize drag handle
+        ImageView resizeHandle = new ImageView(context);
+        resizeHandle.setImageResource(R.drawable.ic_velvet_resize);
+        resizeHandle.setColorFilter(Color.WHITE);
+        resizeHandle.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        resizeHandle.setPadding(dp(7), dp(7), dp(7), dp(7));
+        resizeHandle.setBackground(roundedShape(0x88000000, 0x44FFFFFF, 999));
+        resizeHandle.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    requestDisallowInterceptTouchEvent(true);
+                    resizeDownX = event.getRawX();
+                    resizeDownY = event.getRawY();
+                    resizeStartW = currentPipW > 0 ? currentPipW : getWidth();
+                    handler.removeCallbacks(hideControlsRunnable);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    int delta = Math.round((event.getRawX() - resizeDownX) * 0.75f
+                            + (event.getRawY() - resizeDownY) * 0.75f);
+                    applyPipWidthPx(resizeStartW + delta, false);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    applyPipWidthPx(currentPipW, true);
+                    scheduleAutoHide();
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        LayoutParams rhLp = new LayoutParams(dp(30), dp(30), Gravity.BOTTOM | Gravity.END);
+        rhLp.setMargins(0, 0, dp(5), dp(6));
+        controlsOverlay.addView(resizeHandle, rhLp);
+
         addView(controlsOverlay, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // Thin YouTube Red progress bar along bottom edge
@@ -296,6 +370,10 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (ev.getPointerCount() > 1) {
+            scaleGestureDetector.onTouchEvent(ev);
+            return true;
+        }
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downRawX = ev.getRawX();
@@ -319,6 +397,10 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        scaleGestureDetector.onTouchEvent(ev);
+        if (scaling || ev.getPointerCount() > 1) {
+            return true;
+        }
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downRawX = ev.getRawX();
@@ -404,11 +486,33 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
 
     private void updateDimensionsForParent() {
         View parent = (View) getParent();
-        int pw = parent != null ? parent.getWidth() : getResources().getDisplayMetrics().widthPixels;
-        int ph = parent != null ? parent.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        int pw = parent != null && parent.getWidth() > 0 ? parent.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        int ph = parent != null && parent.getHeight() > 0 ? parent.getHeight() : getResources().getDisplayMetrics().heightPixels;
         boolean landscape = pw > ph;
-        currentPipW = dp(landscape ? 220 : 196);
-        currentPipH = dp(landscape ? 124 : 110);
+        int savedDp = prefs.getInt(KEY_PIP_WIDTH_DP, -1);
+        int defaultDp = landscape ? 220 : 196;
+        int desiredPx = dp(savedDp > 0 ? savedDp : defaultDp);
+        applyPipWidthPx(desiredPx, false);
+    }
+
+    private void applyPipWidthPx(int desiredWidthPx, boolean persist) {
+        View parent = (View) getParent();
+        int pw = parent != null && parent.getWidth() > 0 ? parent.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        int ph = parent != null && parent.getHeight() > 0 ? parent.getHeight() : getResources().getDisplayMetrics().heightPixels;
+
+        int minW = dp(150);
+        int maxW = Math.max(dp(200), Math.min(dp(420), Math.round(pw * 0.78f)));
+        int clampedW = Math.max(minW, Math.min(maxW, desiredWidthPx));
+        int clampedH = Math.round(clampedW * 9f / 16f);
+
+        int maxH = Math.round(ph * 0.65f);
+        if (maxH > 0 && clampedH > maxH) {
+            clampedH = maxH;
+            clampedW = Math.max(minW, Math.round(clampedH * 16f / 9f));
+        }
+
+        currentPipW = clampedW;
+        currentPipH = clampedH;
 
         ViewGroup.LayoutParams lp = getLayoutParams();
         if (lp instanceof FrameLayout.LayoutParams) {
@@ -417,6 +521,13 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
             flp.height = currentPipH;
             flp.gravity = Gravity.TOP | Gravity.START;
             setLayoutParams(flp);
+        }
+        clampPositionToParent();
+        updateProgressBar();
+
+        if (persist) {
+            int widthDp = Math.round(currentPipW / density());
+            prefs.edit().putInt(KEY_PIP_WIDTH_DP, widthDp).apply();
         }
     }
 

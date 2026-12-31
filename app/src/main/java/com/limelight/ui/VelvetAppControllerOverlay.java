@@ -74,6 +74,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         void onVideoSubscribe(VelvetAppId appId, int maxWidth, int fps);
         void onVideoUnsubscribe();
         void onEnterYouTubePip(Bitmap lastVideoFrame);
+        void onYouTubeVisibilityChanged(boolean visible);
         void onExpandedChanged(boolean expanded);
         void onSearchFocusChanged(boolean focused);
         void onClosed();
@@ -905,6 +906,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             installTitle.setText(getContext().getString(
                     R.string.bridge_install_title, getContext().getString(appId.nameRes)));
             installHint.setText(appId.installHintRes);
+            listener.onYouTubeVisibilityChanged(false);
             setVisibility(VISIBLE);
             applyResponsiveLayout(getWidth(), getHeight());
             syncVideoSubscription();
@@ -918,6 +920,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             controllerRoot.setVisibility(GONE);
             youtubeView.setVisibility(VISIBLE);
             youtubeView.setExpandedState(expanded);
+            listener.onYouTubeVisibilityChanged(true);
             setVisibility(VISIBLE);
             applyResponsiveLayout(getWidth(), getHeight());
             youtubeView.onActivated(info, media, artwork, startYouTubeOnWatch);
@@ -926,6 +929,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
 
         youtubeView.onDeactivated();
         youtubeView.setVisibility(GONE);
+        listener.onYouTubeVisibilityChanged(false);
         header.setVisibility(VISIBLE);
         installContainer.setVisibility(GONE);
         controllerRoot.setVisibility(VISIBLE);
@@ -1342,6 +1346,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         expandBtn.setImageResource(R.drawable.ic_velvet_expand);
         youtubeView.setExpandedState(false);
         setVisibility(GONE);
+        listener.onYouTubeVisibilityChanged(false);
         if (wasExpanded) {
             listener.onExpandedChanged(false);
         }
@@ -1363,6 +1368,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         expandBtn.setImageResource(R.drawable.ic_velvet_expand);
         youtubeView.setExpandedState(false);
         setVisibility(GONE);
+        listener.onYouTubeVisibilityChanged(false);
         if (wasExpanded) {
             listener.onExpandedChanged(false);
         }
@@ -1435,7 +1441,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             int availW = Math.max(dp(280), w - safeInsets.left - safeInsets.right - dp(20));
             int availH = Math.max(dp(300), h - safeInsets.top - safeInsets.bottom - dp(20));
             cardParams.width = Math.min(availW, landscape ? dp(700) : dp(420));
-            cardParams.height = Math.min(availH, landscape ? dp(370) : dp(600));
+            cardParams.height = Math.min(availH, landscape ? dp(370) : (ytMode ? dp(660) : dp(600)));
             cardParams.setMargins(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom);
             cardParams.gravity = Gravity.CENTER;
         }

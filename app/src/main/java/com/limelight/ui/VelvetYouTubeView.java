@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -119,6 +120,7 @@ public final class VelvetYouTubeView extends FrameLayout {
     private final Host host;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
+    private final int touchSlop;
     private final LruCache<String, Bitmap> imageCache = new LruCache<>(80);
     private final OkHttpClient imageClient = new OkHttpClient.Builder()
             .connectTimeout(4, TimeUnit.SECONDS)
@@ -163,8 +165,8 @@ public final class VelvetYouTubeView extends FrameLayout {
     private final FrameLayout footerAvatarRing;
     private final ImageView footerAvatarImg;
 
-    // In-app bottom-left miniplayer (Images 10 & 11)
-    private final FrameLayout miniPlayerCard;
+    // In-app draggable miniplayer (Images 10 & 11)
+    private final DraggableMiniPlayer miniPlayerCard;
     private final ImageView miniArtworkView;
     private final ImageView miniVideoFrameView;
     private final View miniProgressFill;
@@ -217,7 +219,9 @@ public final class VelvetYouTubeView extends FrameLayout {
     private String activeHomeSection = "home";
     private String activeSearchQuery = "";
     private int activeSearchFilterIdx = 0;
-    private List<VelvetBridgeModels.MediaItem> currentFeedItems = Collections.emptyList();
+    private List<VelvetBridgeModels.MediaItem> homeItems = Collections.emptyList();
+    private List<VelvetBridgeModels.MediaItem> historyItems = Collections.emptyList();
+    private List<VelvetBridgeModels.MediaItem> searchResultItems = Collections.emptyList();
     private List<VelvetBridgeModels.MediaItem> currentQueueItems = Collections.emptyList();
     private VelvetBridgeModels.MediaPlaybackState currentMedia;
     private VelvetBridgeModels.RemoteAppInfo currentAppInfo;
@@ -227,8 +231,13 @@ public final class VelvetYouTubeView extends FrameLayout {
     private boolean expanded;
     private boolean watchControlsVisible;
     private boolean watchSeeking;
+    private boolean watchSwipingDown;
+    private float watchDownX;
+    private float watchDownY;
     private boolean miniplayerDismissed;
+    private boolean hasMiniPlayerPositioned;
     private boolean homeLoadedOnce;
+    private int homeEmptyRetryCount;
     private boolean lastSplitLandscape;
     private boolean videoSubscribedState;
     private int videoSubscribedMaxW;
@@ -239,6 +248,14 @@ public final class VelvetYouTubeView extends FrameLayout {
         @Override
         public void run() {
             doubleTapFeedbackPill.setVisibility(GONE);
+        }
+    };
+    private final Runnable homeEmptyRetryRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (getVisibility() == VISIBLE && currentScreen == Screen.HOME && homeItems.isEmpty()) {
+                VelvetYouTubeView.this.host.onBrowse(activeHomeSection);
+            }
         }
     };
     private final Runnable queueReloadAfterPlayRunnable = new Runnable() {
@@ -263,6 +280,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         super(context);
         this.host = host;
         this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
 
         setBackgroundColor(YT_BG);
         setClickable(true);
@@ -709,7 +727,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchControlsOverlay.addView(watchBottomArea, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         watchVideoBox.addView(watchControlsOverlay, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-        // Gesture detector for single-tap controls toggle + double-tap -10s/+10s seek
+        // Gesture detector for single-tap controls toggle + double-tap -10s/+10s seek + fast swipe down
         final GestureDetector gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onDown(MotionEvent e) {
@@ -730,8 +748,70 @@ public final class VelvetYouTubeView extends FrameLayout {
                 performRelativeSeek(forward ? 10000L : -10000L);
                 return true;
             }
+
+            @Override
+            public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
+                if (e1 != null && e2 != null && !watchSeeking) {
+                    float dy = e2.getY() - e1.getY();
+                    if (dy > dp(42) && Math.abs(velocityY) > 900f && Math.abs(velocityY) > Math.abs(velocityX) * 1.3f) {
+                        resetWatchDragTransform();
+                        minimizeWatchToHome();
+                        return true;
+                    }
+                }
+                return false;
+            }
         });
-        watchVideoBox.setOnTouchListener((v, event) -> gestureDetector.onTouchEvent(event));
+        watchVideoBox.setOnTouchListener((v, event) -> {
+            if (watchSeeking) {
+                return gestureDetector.onTouchEvent(event);
+            }
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    watchDownX = event.getRawX();
+                    watchDownY = event.getRawY();
+                    watchSwipingDown = false;
+                    return gestureDetector.onTouchEvent(event);
+                case MotionEvent.ACTION_MOVE:
+                    float dx = event.getRawX() - watchDownX;
+                    float dy = event.getRawY() - watchDownY;
+                    if (!watchSwipingDown && dy > touchSlop * 1.5f && dy > Math.abs(dx) * 1.3f) {
+                        watchSwipingDown = true;
+                        setWatchControlsVisible(false);
+                    }
+                    if (watchSwipingDown) {
+                        float clamped = Math.max(0f, Math.min(dy * 0.45f, dp(120)));
+                        float scale = 1f - Math.min(0.08f, Math.max(0f, dy) / 1800f);
+                        watchRoot.setTranslationY(clamped);
+                        watchRoot.setScaleX(scale);
+                        watchRoot.setScaleY(scale);
+                        return true;
+                    }
+                    return gestureDetector.onTouchEvent(event);
+                case MotionEvent.ACTION_UP:
+                    if (watchSwipingDown) {
+                        float upDy = event.getRawY() - watchDownY;
+                        watchSwipingDown = false;
+                        if (upDy >= dp(72)) {
+                            resetWatchDragTransform();
+                            minimizeWatchToHome();
+                        } else {
+                            watchRoot.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(150).start();
+                        }
+                        return true;
+                    }
+                    return gestureDetector.onTouchEvent(event);
+                case MotionEvent.ACTION_CANCEL:
+                    if (watchSwipingDown) {
+                        watchSwipingDown = false;
+                        watchRoot.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(150).start();
+                        return true;
+                    }
+                    return gestureDetector.onTouchEvent(event);
+                default:
+                    return gestureDetector.onTouchEvent(event);
+            }
+        });
 
         // Shared Watch Meta Block (Title + Channel Avatar + Channel Name)
         watchMetaBlock = new LinearLayout(context);
@@ -814,14 +894,13 @@ public final class VelvetYouTubeView extends FrameLayout {
         addView(watchRoot, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // ============================================================
-        // In-App Bottom-Left Miniplayer (Images 10 & 11)
+        // In-App Draggable Miniplayer (Images 10 & 11)
         // ============================================================
-        miniPlayerCard = new FrameLayout(context);
+        miniPlayerCard = new DraggableMiniPlayer(context);
         miniPlayerCard.setBackground(roundedShape(Color.BLACK, 0x33FFFFFF, 12));
         miniPlayerCard.setClipToOutline(true);
         miniPlayerCard.setElevation(dp(8));
         miniPlayerCard.setVisibility(GONE);
-        miniPlayerCard.setOnClickListener(v -> openWatchScreen(false));
 
         miniArtworkView = new ImageView(context);
         miniArtworkView.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -870,8 +949,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         miniProgTrack.addView(miniProgressFill, new LayoutParams(0, LayoutParams.MATCH_PARENT, Gravity.START));
         miniPlayerCard.addView(miniProgTrack, new LayoutParams(LayoutParams.MATCH_PARENT, dp(2), Gravity.BOTTOM));
 
-        LayoutParams mpCardLp = new LayoutParams(dp(176), dp(99), Gravity.BOTTOM | Gravity.START);
-        mpCardLp.setMargins(dp(12), 0, 0, dp(60));
+        LayoutParams mpCardLp = new LayoutParams(dp(176), dp(99), Gravity.TOP | Gravity.START);
         addView(miniPlayerCard, mpCardLp);
 
         updateHomeChipStyles();
@@ -884,6 +962,7 @@ public final class VelvetYouTubeView extends FrameLayout {
                             VelvetBridgeModels.MediaPlaybackState media,
                             Bitmap artwork,
                             boolean startOnWatch) {
+        homeEmptyRetryCount = 0;
         if (info != null) {
             updateAppInfo(info);
         }
@@ -892,11 +971,20 @@ public final class VelvetYouTubeView extends FrameLayout {
         }
         if (startOnWatch) {
             openWatchScreen(true);
-        } else if (currentScreen == Screen.HOME && !homeLoadedOnce) {
+        } else if (currentScreen == Screen.HOME && (!homeLoadedOnce || homeItems.isEmpty())) {
             showScreen(Screen.HOME);
             selectHomeSection(activeHomeSection);
+        } else if (currentScreen == Screen.HISTORY && historyItems.isEmpty()) {
+            openHistory();
         } else {
             showScreen(currentScreen);
+            if (currentScreen == Screen.HOME) {
+                renderFeedItems(homeItems, null);
+            } else if (currentScreen == Screen.HISTORY) {
+                renderFeedItems(historyItems, null);
+            } else if (currentScreen == Screen.SEARCH_RESULTS) {
+                renderFeedItems(searchResultItems, null);
+            }
         }
         startTickingIfNeeded();
         syncVideoSubscription();
@@ -906,7 +994,9 @@ public final class VelvetYouTubeView extends FrameLayout {
         handler.removeCallbacks(tickRunnable);
         handler.removeCallbacks(hideControlsRunnable);
         handler.removeCallbacks(hideDoubleTapFeedbackRunnable);
+        handler.removeCallbacks(homeEmptyRetryRunnable);
         handler.removeCallbacks(queueReloadAfterPlayRunnable);
+        resetWatchDragTransform();
         hideKeyboard();
         videoSubscribedState = false;
     }
@@ -1024,14 +1114,39 @@ public final class VelvetYouTubeView extends FrameLayout {
     public void showItems(VelvetBridgeModels.AppItemsPayload payload) {
         if (payload == null) return;
         String sec = payload.section != null ? payload.section : "";
+        List<VelvetBridgeModels.MediaItem> items = payload.items != null ? payload.items : Collections.emptyList();
+
         if ("queue".equalsIgnoreCase(sec)) {
-            currentQueueItems = payload.items != null ? payload.items : Collections.emptyList();
+            currentQueueItems = items;
             renderQueueItems();
             return;
         }
-        currentFeedItems = payload.items != null ? payload.items : Collections.emptyList();
-        if (currentScreen == Screen.HOME || currentScreen == Screen.HISTORY || currentScreen == Screen.SEARCH_RESULTS) {
-            renderFeedItems(payload.note);
+        if ("search".equalsIgnoreCase(sec)) {
+            searchResultItems = items;
+            if (currentScreen == Screen.SEARCH_RESULTS) {
+                renderFeedItems(searchResultItems, payload.note);
+            }
+            return;
+        }
+        if ("history".equalsIgnoreCase(sec)) {
+            historyItems = items;
+            if (currentScreen == Screen.HISTORY) {
+                renderFeedItems(historyItems, payload.note);
+            }
+            return;
+        }
+
+        homeItems = items;
+        if (homeItems.isEmpty() && homeEmptyRetryCount < 1 && currentScreen == Screen.HOME) {
+            homeEmptyRetryCount++;
+            handler.removeCallbacks(homeEmptyRetryRunnable);
+            handler.postDelayed(homeEmptyRetryRunnable, 1800L);
+            showFeedLoading();
+            return;
+        }
+        homeEmptyRetryCount = 0;
+        if (currentScreen == Screen.HOME) {
+            renderFeedItems(homeItems, payload.note);
         }
     }
 
@@ -1068,11 +1183,16 @@ public final class VelvetYouTubeView extends FrameLayout {
         if (currentScreen == Screen.WATCH) {
             reparentWatchViews(landscape);
             updateWatchVideoBoxDimensions(w, h, landscape);
-        } else if (layoutChanged && (currentScreen == Screen.HOME
-                || currentScreen == Screen.HISTORY
-                || currentScreen == Screen.SEARCH_RESULTS)) {
-            renderFeedItems(null);
+        } else if (layoutChanged) {
+            if (currentScreen == Screen.HOME) {
+                renderFeedItems(homeItems, null);
+            } else if (currentScreen == Screen.HISTORY) {
+                renderFeedItems(historyItems, null);
+            } else if (currentScreen == Screen.SEARCH_RESULTS) {
+                renderFeedItems(searchResultItems, null);
+            }
         }
+        clampOrPlaceMiniPlayer(w, h);
         updateProgressViews();
     }
 
@@ -1114,16 +1234,19 @@ public final class VelvetYouTubeView extends FrameLayout {
 
     private void openHome() {
         showScreen(Screen.HOME);
-        if (!homeLoadedOnce) {
+        if (!homeLoadedOnce || homeItems.isEmpty()) {
             selectHomeSection(activeHomeSection);
         } else {
-            renderFeedItems(null);
+            renderFeedItems(homeItems, null);
         }
     }
 
     private void selectHomeSection(String section) {
         homeLoadedOnce = true;
+        homeEmptyRetryCount = 0;
+        handler.removeCallbacks(homeEmptyRetryRunnable);
         activeHomeSection = section;
+        homeItems = Collections.emptyList();
         updateHomeChipStyles();
         showFeedLoading();
         host.onBrowse(section);
@@ -1194,15 +1317,24 @@ public final class VelvetYouTubeView extends FrameLayout {
     }
 
     private void minimizeWatchToHome() {
+        resetWatchDragTransform();
         setWatchControlsVisible(false);
         showScreen(Screen.HOME);
-        if (!homeLoadedOnce) {
+        if (!homeLoadedOnce || homeItems.isEmpty()) {
             selectHomeSection(activeHomeSection);
         } else {
-            renderFeedItems(null);
+            renderFeedItems(homeItems, null);
         }
         updateMiniPlayerVisibility();
         syncVideoSubscription();
+    }
+
+    private void resetWatchDragTransform() {
+        watchRoot.animate().cancel();
+        watchRoot.setTranslationY(0f);
+        watchRoot.setScaleX(1f);
+        watchRoot.setScaleY(1f);
+        watchSwipingDown = false;
     }
 
     private void handleVideoItemClick(VelvetBridgeModels.MediaItem item) {
@@ -1330,10 +1462,33 @@ public final class VelvetYouTubeView extends FrameLayout {
                 || currentScreen == Screen.SEARCH_RESULTS;
         boolean show = onBrowseScreen && hasActive && !miniplayerDismissed;
         miniPlayerCard.setVisibility(show ? VISIBLE : GONE);
-        if (show && lastVideoBitmap != null) {
-            miniVideoFrameView.setImageBitmap(lastVideoBitmap);
-            miniVideoFrameView.setVisibility(VISIBLE);
+        if (show) {
+            if (lastVideoBitmap != null) {
+                miniVideoFrameView.setImageBitmap(lastVideoBitmap);
+                miniVideoFrameView.setVisibility(VISIBLE);
+            }
+            post(() -> clampOrPlaceMiniPlayer(getWidth(), getHeight()));
         }
+    }
+
+    private void clampOrPlaceMiniPlayer(int parentW, int parentH) {
+        if (parentW <= 0 || parentH <= 0) {
+            return;
+        }
+        int cardW = dp(176);
+        int cardH = dp(99);
+        int footerH = dp(52);
+        int pad = dp(8);
+        if (!hasMiniPlayerPositioned) {
+            miniPlayerCard.setTranslationX(dp(12));
+            miniPlayerCard.setTranslationY(Math.max(pad, parentH - footerH - pad - cardH));
+        }
+        float minX = pad;
+        float maxX = Math.max(minX, parentW - pad - cardW);
+        float minY = pad;
+        float maxY = Math.max(minY, parentH - footerH - pad - cardH);
+        miniPlayerCard.setTranslationX(Math.max(minX, Math.min(maxX, miniPlayerCard.getTranslationX())));
+        miniPlayerCard.setTranslationY(Math.max(minY, Math.min(maxY, miniPlayerCard.getTranslationY())));
     }
 
     private void syncVideoSubscription() {
@@ -1382,7 +1537,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchQueueContainer.addView(tv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
     }
 
-    private void renderFeedItems(String note) {
+    private void renderFeedItems(List<VelvetBridgeModels.MediaItem> items, String note) {
         feedContainer.removeAllViews();
         feedScroll.scrollTo(0, 0);
 
@@ -1393,7 +1548,7 @@ public final class VelvetYouTubeView extends FrameLayout {
             feedContainer.addView(noteView);
         }
 
-        if (currentFeedItems.isEmpty()) {
+        if (items == null || items.isEmpty()) {
             TextView empty = makeText(13.5f, YT_TEXT_SEC, false);
             empty.setText(R.string.bridge_empty_items);
             empty.setGravity(Gravity.CENTER);
@@ -1409,7 +1564,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         if (currentScreen == Screen.SEARCH_RESULTS && landscape) {
             // Landscape Search Results: horizontal split card (Image 5)
             feedContainer.setPadding(dp(12), dp(4), dp(12), dp(72));
-            for (VelvetBridgeModels.MediaItem item : currentFeedItems) {
+            for (VelvetBridgeModels.MediaItem item : items) {
                 View card = buildHorizontalSearchCard(item);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 lp.bottomMargin = dp(12);
@@ -1418,16 +1573,16 @@ public final class VelvetYouTubeView extends FrameLayout {
         } else if (landscape) {
             // Landscape Home/History: 2-column grid (Image 2)
             feedContainer.setPadding(dp(12), dp(4), dp(12), dp(72));
-            for (int i = 0; i < currentFeedItems.size(); i += 2) {
+            for (int i = 0; i < items.size(); i += 2) {
                 LinearLayout row = new LinearLayout(getContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                View leftCard = buildVerticalVideoCard(currentFeedItems.get(i), true);
+                View leftCard = buildVerticalVideoCard(items.get(i), true);
                 LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
                 lLp.setMarginEnd(dp(5));
                 row.addView(leftCard, lLp);
 
-                if (i + 1 < currentFeedItems.size()) {
-                    View rightCard = buildVerticalVideoCard(currentFeedItems.get(i + 1), true);
+                if (i + 1 < items.size()) {
+                    View rightCard = buildVerticalVideoCard(items.get(i + 1), true);
                     LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
                     rLp.setMarginStart(dp(5));
                     row.addView(rightCard, rLp);
@@ -1445,7 +1600,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         } else {
             // Portrait Home/History/Search Results: 1-column full-width cards (Images 1 & 6)
             feedContainer.setPadding(dp(0), dp(2), dp(0), dp(76));
-            for (VelvetBridgeModels.MediaItem item : currentFeedItems) {
+            for (VelvetBridgeModels.MediaItem item : items) {
                 View card = buildVerticalVideoCard(item, false);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 lp.bottomMargin = dp(18);
@@ -1943,6 +2098,76 @@ public final class VelvetYouTubeView extends FrameLayout {
             return String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs);
         }
         return String.format(Locale.US, "%d:%02d", mins, secs);
+    }
+
+    private final class DraggableMiniPlayer extends FrameLayout {
+        private float downRawX;
+        private float downRawY;
+        private float startTransX;
+        private float startTransY;
+        private boolean dragging;
+
+        DraggableMiniPlayer(Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downRawX = ev.getRawX();
+                    downRawY = ev.getRawY();
+                    startTransX = getTranslationX();
+                    startTransY = getTranslationY();
+                    dragging = false;
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    if (Math.hypot(ev.getRawX() - downRawX, ev.getRawY() - downRawY) > touchSlop) {
+                        dragging = true;
+                        return true;
+                    }
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downRawX = ev.getRawX();
+                    downRawY = ev.getRawY();
+                    startTransX = getTranslationX();
+                    startTransY = getTranslationY();
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = ev.getRawX() - downRawX;
+                    float dy = ev.getRawY() - downRawY;
+                    if (!dragging && Math.hypot(dx, dy) > touchSlop) {
+                        dragging = true;
+                    }
+                    if (dragging) {
+                        hasMiniPlayerPositioned = true;
+                        setTranslationX(startTransX + dx);
+                        setTranslationY(startTransY + dy);
+                        clampOrPlaceMiniPlayer(VelvetYouTubeView.this.getWidth(), VelvetYouTubeView.this.getHeight());
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (!dragging) {
+                        openWatchScreen(false);
+                    }
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    dragging = false;
+                    return true;
+                default:
+                    return super.onTouchEvent(ev);
+            }
+        }
     }
 
     private static final class AspectFrameLayout extends FrameLayout {
