@@ -73,6 +73,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         void onPlayItem(VelvetAppId appId, VelvetBridgeModels.MediaItem item);
         void onVideoSubscribe(VelvetAppId appId, int maxWidth, int fps);
         void onVideoUnsubscribe();
+        void onEnterYouTubePip(Bitmap lastVideoFrame);
         void onExpandedChanged(boolean expanded);
         void onSearchFocusChanged(boolean focused);
         void onClosed();
@@ -121,6 +122,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
 
     private final View scrimView;
     private final LinearLayout card;
+    private final LinearLayout header;
     private final ImageView headerAppIcon;
     private final TextView headerAppName;
     private final TextView headerStatus;
@@ -182,6 +184,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
     private final TextView itemsNote;
     private final ScrollView itemsScroll;
     private final LinearLayout itemsList;
+    private final VelvetYouTubeView youtubeView;
 
     private VelvetAppId currentAppId;
     private VelvetBridgeModels.RemoteAppInfo currentAppInfo;
@@ -255,7 +258,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         addView(card, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         // Header
-        LinearLayout header = new LinearLayout(context);
+        header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -740,6 +743,90 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
 
         bodySplit.addView(contentColumn, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
+        youtubeView = new VelvetYouTubeView(context, new VelvetYouTubeView.Host() {
+            @Override
+            public void onCommand(String command) {
+                if (currentAppId != null) {
+                    listener.onCommand(currentAppId, command);
+                }
+            }
+
+            @Override
+            public void onCommand(String command, long value) {
+                if (currentAppId != null) {
+                    listener.onCommand(currentAppId, command, value);
+                }
+            }
+
+            @Override
+            public void onWindowToggle() {
+                if (currentAppId != null) {
+                    boolean visible = currentAppInfo != null && currentAppInfo.windowVisible;
+                    listener.onWindowAction(currentAppId, visible ? "hide" : "show");
+                }
+            }
+
+            @Override
+            public void onExpandToggle() {
+                setExpanded(!expanded);
+            }
+
+            @Override
+            public void onClose() {
+                dismiss();
+            }
+
+            @Override
+            public void onBrowse(String section) {
+                if (currentAppId != null) {
+                    listener.onBrowse(currentAppId, section);
+                }
+            }
+
+            @Override
+            public void onSearch(String query) {
+                if (currentAppId != null) {
+                    listener.onSearch(currentAppId, query);
+                }
+            }
+
+            @Override
+            public void onPlayItem(VelvetBridgeModels.MediaItem item) {
+                if (currentAppId != null && item != null) {
+                    listener.onPlayItem(currentAppId, item);
+                }
+            }
+
+            @Override
+            public void onSearchFocusChanged(boolean focused) {
+                listener.onSearchFocusChanged(focused);
+            }
+
+            @Override
+            public void onVideoSubscriptionNeeded(boolean needed, int maxWidth, int fps) {
+                if (needed && currentAppId == VelvetAppId.YOUTUBE) {
+                    videoSubscribed = true;
+                    subscribedVideoApp = VelvetAppId.YOUTUBE;
+                    subscribedVideoMaxW = maxWidth;
+                    subscribedVideoFps = fps;
+                    listener.onVideoSubscribe(VelvetAppId.YOUTUBE, maxWidth, fps);
+                } else if (!needed && videoSubscribed) {
+                    videoSubscribed = false;
+                    subscribedVideoApp = null;
+                    listener.onVideoUnsubscribe();
+                }
+            }
+
+            @Override
+            public void onEnterStreamPip(Bitmap lastFrame) {
+                if (currentAppId == VelvetAppId.YOUTUBE) {
+                    listener.onEnterYouTubePip(lastFrame);
+                }
+            }
+        });
+        youtubeView.setVisibility(GONE);
+        card.addView(youtubeView, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+
         updateFilterChipLabels();
         selectTab(TAB_NOW);
     }
@@ -751,6 +838,9 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
     public boolean handleBackPressed() {
         if (getVisibility() != VISIBLE) {
             return false;
+        }
+        if (isUsingYouTubeView() && youtubeView.handleBackPressed()) {
+            return true;
         }
         if (activeTab == TAB_EXPLORE && browseStack.size() > 1) {
             navigateBackContainer();
@@ -766,6 +856,21 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
 
     public void showApp(VelvetAppId appId, VelvetBridgeModels.RemoteAppInfo info,
                         VelvetBridgeModels.MediaPlaybackState media, Bitmap artwork) {
+        showApp(appId, info, media, artwork, false);
+    }
+
+    public void showYouTubeOnWatch(VelvetBridgeModels.RemoteAppInfo info,
+                                   VelvetBridgeModels.MediaPlaybackState media, Bitmap artwork) {
+        showApp(VelvetAppId.YOUTUBE, info, media, artwork, true);
+    }
+
+    private boolean isUsingYouTubeView() {
+        return currentAppId == VelvetAppId.YOUTUBE && youtubeView.getVisibility() == VISIBLE;
+    }
+
+    private void showApp(VelvetAppId appId, VelvetBridgeModels.RemoteAppInfo info,
+                         VelvetBridgeModels.MediaPlaybackState media, Bitmap artwork,
+                         boolean startYouTubeOnWatch) {
         boolean switchedApp = this.currentAppId != appId;
         this.currentAppId = appId;
         this.currentAppInfo = info;
@@ -790,6 +895,9 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
 
         boolean installed = info != null && info.installed;
         if (!installed) {
+            youtubeView.onDeactivated();
+            youtubeView.setVisibility(GONE);
+            header.setVisibility(VISIBLE);
             installContainer.setVisibility(VISIBLE);
             controllerRoot.setVisibility(GONE);
             windowToggleBtn.setVisibility(GONE);
@@ -797,14 +905,33 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             installTitle.setText(getContext().getString(
                     R.string.bridge_install_title, getContext().getString(appId.nameRes)));
             installHint.setText(appId.installHintRes);
+            setVisibility(VISIBLE);
+            applyResponsiveLayout(getWidth(), getHeight());
             syncVideoSubscription();
-        } else {
-            installContainer.setVisibility(GONE);
-            controllerRoot.setVisibility(VISIBLE);
-            windowToggleBtn.setVisibility(VISIBLE);
-            updateWindowButton(info.windowVisible);
-            applyMediaState(media, artwork);
+            return;
         }
+
+        if (appId == VelvetAppId.YOUTUBE) {
+            handler.removeCallbacks(tickRunnable);
+            header.setVisibility(GONE);
+            installContainer.setVisibility(GONE);
+            controllerRoot.setVisibility(GONE);
+            youtubeView.setVisibility(VISIBLE);
+            youtubeView.setExpandedState(expanded);
+            setVisibility(VISIBLE);
+            applyResponsiveLayout(getWidth(), getHeight());
+            youtubeView.onActivated(info, media, artwork, startYouTubeOnWatch);
+            return;
+        }
+
+        youtubeView.onDeactivated();
+        youtubeView.setVisibility(GONE);
+        header.setVisibility(VISIBLE);
+        installContainer.setVisibility(GONE);
+        controllerRoot.setVisibility(VISIBLE);
+        windowToggleBtn.setVisibility(VISIBLE);
+        updateWindowButton(info.windowVisible);
+        applyMediaState(media, artwork);
 
         setVisibility(VISIBLE);
         applyResponsiveLayout(getWidth(), getHeight());
@@ -817,6 +944,13 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             return;
         }
         currentAppInfo = info;
+        if (currentAppId == VelvetAppId.YOUTUBE) {
+            youtubeView.updateAppInfo(info);
+            if (getVisibility() == VISIBLE && info.installed && installContainer.getVisibility() == VISIBLE) {
+                showApp(VelvetAppId.YOUTUBE, info, currentMedia, null, false);
+            }
+            return;
+        }
         if (getVisibility() == VISIBLE && info.installed && installContainer.getVisibility() == VISIBLE) {
             installContainer.setVisibility(GONE);
             controllerRoot.setVisibility(VISIBLE);
@@ -832,6 +966,12 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         if (currentAppId == VelvetAppId.SPOTIFY) {
             return;
         }
+        if (currentAppId == VelvetAppId.YOUTUBE) {
+            if (isUsingYouTubeView()) {
+                youtubeView.applyVideoFrame(frame);
+            }
+            return;
+        }
         if (currentAppId == VelvetAppId.YOUTUBE_MUSIC && !"video".equalsIgnoreCase(activeVideoMode)) {
             return;
         }
@@ -845,6 +985,12 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             return;
         }
         currentMedia = state;
+        if (currentAppId == VelvetAppId.YOUTUBE) {
+            if (isUsingYouTubeView()) {
+                youtubeView.applyMediaState(state, artwork);
+            }
+            return;
+        }
 
         if (currentAppId == VelvetAppId.YOUTUBE_MUSIC) {
             if (state.videoMode != null && !state.videoMode.isEmpty()) {
@@ -917,6 +1063,10 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
 
     public void showItems(VelvetBridgeModels.AppItemsPayload payload) {
         if (payload == null || payload.appId != currentAppId) {
+            return;
+        }
+        if (isUsingYouTubeView()) {
+            youtubeView.showItems(payload);
             return;
         }
         itemsList.removeAllViews();
@@ -1170,13 +1320,17 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         expandBtn.setImageResource(expanded ? R.drawable.ic_velvet_collapse : R.drawable.ic_velvet_expand);
         expandBtn.setContentDescription(getContext().getString(
                 expanded ? R.string.bridge_cd_collapse : R.string.bridge_cd_expand));
+        youtubeView.setExpandedState(expanded);
         listener.onExpandedChanged(expanded);
         applyResponsiveLayout(getWidth(), getHeight());
-        syncVideoSubscription();
+        if (!isUsingYouTubeView()) {
+            syncVideoSubscription();
+        }
     }
 
     public void dismiss() {
         handler.removeCallbacks(tickRunnable);
+        youtubeView.onDeactivated();
         if (videoSubscribed) {
             videoSubscribed = false;
             subscribedVideoApp = null;
@@ -1186,11 +1340,32 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         boolean wasExpanded = expanded;
         expanded = false;
         expandBtn.setImageResource(R.drawable.ic_velvet_expand);
+        youtubeView.setExpandedState(false);
         setVisibility(GONE);
         if (wasExpanded) {
             listener.onExpandedChanged(false);
         }
         listener.onClosed();
+    }
+
+    /**
+     * Dismisses the controller overlay while keeping the active video subscription alive so
+     * the floating in-stream YouTube PiP can seamlessly take over.
+     */
+    public void dismissForPip() {
+        handler.removeCallbacks(tickRunnable);
+        youtubeView.onDeactivated();
+        videoSubscribed = false;
+        subscribedVideoApp = null;
+        hideKeyboard();
+        boolean wasExpanded = expanded;
+        expanded = false;
+        expandBtn.setImageResource(R.drawable.ic_velvet_expand);
+        youtubeView.setExpandedState(false);
+        setVisibility(GONE);
+        if (wasExpanded) {
+            listener.onExpandedChanged(false);
+        }
     }
 
     public void onParentConfigurationChanged() {
@@ -1227,23 +1402,36 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         }
         boolean landscape = w > h;
         LayoutParams cardParams = (LayoutParams) card.getLayoutParams();
+        boolean ytMode = isUsingYouTubeView();
 
         if (expanded) {
             scrimView.setVisibility(GONE);
-            card.setBackgroundColor(bgDark);
-            card.setPadding(
-                    safeInsets.left + dp(14),
-                    safeInsets.top + dp(10),
-                    safeInsets.right + dp(14),
-                    safeInsets.bottom + dp(12));
+            card.setBackgroundColor(ytMode ? 0xFF0F0F0F : bgDark);
+            card.setClipToOutline(false);
+            if (ytMode) {
+                card.setPadding(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom);
+            } else {
+                card.setPadding(
+                        safeInsets.left + dp(14),
+                        safeInsets.top + dp(10),
+                        safeInsets.right + dp(14),
+                        safeInsets.bottom + dp(12));
+            }
             cardParams.width = LayoutParams.MATCH_PARENT;
             cardParams.height = LayoutParams.MATCH_PARENT;
             cardParams.setMargins(0, 0, 0, 0);
             cardParams.gravity = Gravity.CENTER;
         } else {
             scrimView.setVisibility(VISIBLE);
-            card.setBackground(roundedShape(surfaceColor, outlineColor, 24));
-            card.setPadding(dp(14), dp(10), dp(14), dp(12));
+            if (ytMode) {
+                card.setBackground(roundedShape(0xFF0F0F0F, 0xFF282828, 24));
+                card.setClipToOutline(true);
+                card.setPadding(0, 0, 0, 0);
+            } else {
+                card.setBackground(roundedShape(surfaceColor, outlineColor, 24));
+                card.setClipToOutline(false);
+                card.setPadding(dp(14), dp(10), dp(14), dp(12));
+            }
             int availW = Math.max(dp(280), w - safeInsets.left - safeInsets.right - dp(20));
             int availH = Math.max(dp(300), h - safeInsets.top - safeInsets.bottom - dp(20));
             cardParams.width = Math.min(availW, landscape ? dp(700) : dp(420));
@@ -1252,6 +1440,17 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             cardParams.gravity = Gravity.CENTER;
         }
         card.setLayoutParams(cardParams);
+
+        if (ytMode) {
+            int ytW = cardParams.width == LayoutParams.MATCH_PARENT
+                    ? Math.max(0, w - card.getPaddingLeft() - card.getPaddingRight())
+                    : Math.max(0, cardParams.width - card.getPaddingLeft() - card.getPaddingRight());
+            int ytH = cardParams.height == LayoutParams.MATCH_PARENT
+                    ? Math.max(0, h - card.getPaddingTop() - card.getPaddingBottom())
+                    : Math.max(0, cardParams.height - card.getPaddingTop() - card.getPaddingBottom());
+            youtubeView.onViewportSizeChanged(ytW, ytH);
+            return;
+        }
 
         boolean split = landscape && (expanded || w >= dp(600));
         splitTwoColumnsNow = split;

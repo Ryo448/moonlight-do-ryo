@@ -70,4 +70,27 @@
     <string name="bridge_kind_channel">Canal</string>
     <string name="bridge_kind_album">Álbum</string>
     <string name="bridge_kind_artist">Artista</string>
+
+    <string name="bridge_yt_chip_home">Início</string>
+    <string name="bridge_yt_chip_subscriptions">Inscrições</string>
+    <string name="bridge_yt_chip_music">Música</string>
+    <string name="bridge_yt_chip_live">Ao vivo</string>
+    <string name="bridge_yt_chip_podcasts">Podcasts</string>
+    <string name="bridge_yt_search_hint">Pesquisar</string>
+    <string name="bridge_yt_filter_all">Tudo</string>
+    <string name="bridge_yt_filter_videos">Vídeos</string>
+    <string name="bridge_yt_filter_recent">Enviados recentemente</string>
+    <string name="bridge_yt_filter_live">Ao vivo</string>
+    <string name="bridge_yt_history_title">Histórico</string>
+    <string name="bridge_yt_subscribe">Inscrever-se</string>
+    <string name="bridge_yt_subscribed">Inscrito</string>
+    <string name="bridge_yt_cd_home">Início</string>
+    <string name="bridge_yt_cd_history">Histórico</string>
+    <string name="bridge_yt_cd_search">Pesquisar no YouTube</string>
+    <string name="bridge_yt_cd_dislike">Não gostei</string>
+    <string name="bridge_yt_cd_minimize_watch">Minimizar para Início</string>
+    <string name="bridge_yt_cd_pip">Flutuar sobre a transmissão</string>
+    <string name="bridge_yt_cd_reopen_yt">Reabrir YouTube</string>
+    <string name="bridge_yt_cd_fill_search">Preencher busca</string>
+    <string name="bridge_yt_no_recent_searches">Digite para pesquisar vídeos no YouTube.</string>
 </resources>

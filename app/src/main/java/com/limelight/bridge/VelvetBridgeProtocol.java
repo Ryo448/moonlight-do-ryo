@@ -254,7 +254,11 @@ public final class VelvetBridgeProtocol {
                 root.has("artworkBase64") && !root.isNull("artworkBase64") ? root.optString("artworkBase64", null) : null,
                 root.has("artworkUrl") && !root.isNull("artworkUrl") ? root.optString("artworkUrl", null) : null,
                 root.has("videoMode") && !root.isNull("videoMode") ? root.optString("videoMode", null) : null,
-                root.optBoolean("canSwitchVideoMode", false)
+                root.optBoolean("canSwitchVideoMode", false),
+                root.optBoolean("disliked", false),
+                root.optBoolean("subscribed", false),
+                root.has("channelAvatarUrl") && !root.isNull("channelAvatarUrl") ? root.optString("channelAvatarUrl", null) : null,
+                root.has("accountAvatarUrl") && !root.isNull("accountAvatarUrl") ? root.optString("accountAvatarUrl", null) : null
         );
     }
 
@@ -278,7 +282,8 @@ public final class VelvetBridgeProtocol {
                         el.optString("duration", ""),
                         el.isNull("thumbnailUrl") ? null : el.optString("thumbnailUrl", null),
                         el.isNull("uri") ? null : el.optString("uri", null),
-                        el.optString("kind", "video")
+                        el.optString("kind", "video"),
+                        el.isNull("channelAvatarUrl") ? null : el.optString("channelAvatarUrl", null)
                 ));
             }
         }

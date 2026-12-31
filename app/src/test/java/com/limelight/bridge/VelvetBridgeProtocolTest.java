@@ -76,4 +76,33 @@ public class VelvetBridgeProtocolTest {
         assertEquals(640, sub.getInt("maxWidth"));
         assertEquals(14, sub.getInt("fps"));
     }
+
+    @Test
+    public void parsesYouTubeEngagementAndAvatars() throws Exception {
+        String mediaJson = "{\"type\":\"media.state\",\"appId\":\"youtube\",\"playbackState\":\"playing\","
+                + "\"title\":\"Video\",\"artist\":\"Channel\",\"album\":\"\","
+                + "\"positionMs\":5000,\"durationMs\":120000,\"playbackRate\":1.0,\"updatedAtMs\":1700000000000,"
+                + "\"shuffle\":false,\"repeat\":\"none\",\"volume\":80,\"muted\":false,"
+                + "\"liked\":true,\"disliked\":false,\"subscribed\":true,"
+                + "\"adPlaying\":false,\"canSkipAd\":false,"
+                + "\"channelAvatarUrl\":\"https://yt3.ggpht.com/ch\","
+                + "\"accountAvatarUrl\":\"https://yt3.ggpht.com/acc\"}";
+        VelvetBridgeModels.MediaPlaybackState state = VelvetBridgeProtocol.parseMediaState(new JSONObject(mediaJson));
+        assertNotNull(state);
+        assertTrue(state.liked);
+        assertFalse(state.disliked);
+        assertTrue(state.subscribed);
+        assertEquals("https://yt3.ggpht.com/ch", state.channelAvatarUrl);
+        assertEquals("https://yt3.ggpht.com/acc", state.accountAvatarUrl);
+
+        String itemsJson = "{\"type\":\"app.items\",\"appId\":\"youtube\",\"requestId\":\"r2\",\"section\":\"home\","
+                + "\"deepControl\":true,\"items\":[{\"id\":\"vid1\",\"title\":\"Title\",\"subtitle\":\"Ch · 10k\","
+                + "\"duration\":\"10:05\",\"thumbnailUrl\":\"https://i.ytimg.com/vi/vid1/mqdefault.jpg\","
+                + "\"channelAvatarUrl\":\"https://yt3.ggpht.com/ch2\","
+                + "\"uri\":\"https://www.youtube.com/watch?v=vid1\",\"kind\":\"video\"}]}";
+        VelvetBridgeModels.AppItemsPayload payload = VelvetBridgeProtocol.parseAppItems(new JSONObject(itemsJson));
+        assertNotNull(payload);
+        assertEquals(1, payload.items.size());
+        assertEquals("https://yt3.ggpht.com/ch2", payload.items.get(0).channelAvatarUrl);
+    }
 }

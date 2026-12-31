@@ -47,6 +47,7 @@ import com.limelight.ui.StreamView;
 import com.limelight.ui.StreamZoomController;
 import com.limelight.ui.TouchModeDialog;
 import com.limelight.ui.VelvetAppControllerOverlay;
+import com.limelight.ui.VelvetYouTubePipOverlay;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
@@ -153,6 +154,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private VirtualController virtualController;
     private StreamKeyboardMenu streamKeyboardMenu;
     private VelvetAppControllerOverlay velvetAppControllerOverlay;
+    private VelvetYouTubePipOverlay velvetYouTubePipOverlay;
     private VelvetBridgeClient velvetBridgeClient;
     private String bridgeHost;
     private int bridgePort;
@@ -1128,6 +1130,24 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void onEnterYouTubePip(android.graphics.Bitmap lastVideoFrame) {
+                if (velvetAppControllerOverlay != null) {
+                    velvetAppControllerOverlay.dismissForPip();
+                }
+                if (velvetYouTubePipOverlay != null && velvetBridgeClient != null) {
+                    VelvetBridgeModels.MediaPlaybackState media = velvetBridgeClient.getMediaState(VelvetAppId.YOUTUBE);
+                    android.graphics.Bitmap art = media != null ? velvetBridgeClient.getCachedArtwork(media.artworkHash) : null;
+                    velvetYouTubePipOverlay.show(media, art, lastVideoFrame);
+                    velvetBridgeClient.subscribeVideo(VelvetAppId.YOUTUBE, 480, 14);
+                }
+                appControllerExpanded = false;
+                setPreferredOrientationForCurrentDisplay();
+                if (!spectatorMode && connected) {
+                    setInputGrabState(true);
+                }
+            }
+
+            @Override
             public void onExpandedChanged(boolean expanded) {
                 appControllerExpanded = expanded;
                 if (expanded) {
@@ -1155,14 +1175,57 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         rootOverlayContainer.addView(velvetAppControllerOverlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        velvetYouTubePipOverlay = new VelvetYouTubePipOverlay(this, new VelvetYouTubePipOverlay.Listener() {
+            @Override
+            public void onCommand(VelvetAppId appId, String command) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.sendMediaCommand(appId, command);
+                }
+            }
+
+            @Override
+            public void onReopenYouTube() {
+                if (velvetYouTubePipOverlay != null) {
+                    velvetYouTubePipOverlay.dismiss();
+                }
+                if (velvetBridgeClient == null || velvetAppControllerOverlay == null || !velvetBridgeClient.isPaired()) {
+                    return;
+                }
+                VelvetBridgeModels.RemoteAppInfo info = velvetBridgeClient.getAppInfo(VelvetAppId.YOUTUBE);
+                VelvetBridgeModels.MediaPlaybackState media = velvetBridgeClient.getMediaState(VelvetAppId.YOUTUBE);
+                android.graphics.Bitmap art = media != null ? velvetBridgeClient.getCachedArtwork(media.artworkHash) : null;
+                velvetAppControllerOverlay.showYouTubeOnWatch(info, media, art);
+            }
+
+            @Override
+            public void onDismissPip() {
+                if (velvetYouTubePipOverlay != null) {
+                    velvetYouTubePipOverlay.dismiss();
+                }
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.unsubscribeVideo();
+                }
+            }
+        });
+        velvetYouTubePipOverlay.setTranslationZ(getResources().getDisplayMetrics().density * 5f);
+        FrameLayout.LayoutParams pipLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        rootOverlayContainer.addView(velvetYouTubePipOverlay, pipLp);
+
         velvetBridgeClient = new VelvetBridgeClient(this, new VelvetBridgeClient.Listener() {
             @Override
             public void onBridgeStatusChanged(VelvetBridgeModels.BridgeStatus status, boolean submittingPin) {
                 if (streamKeyboardMenu != null) {
                     streamKeyboardMenu.setBridgeState(status.agentOnline, status.paired, status.lastError, submittingPin);
                 }
-                if (!status.agentOnline && velvetAppControllerOverlay != null && velvetAppControllerOverlay.getVisibility() == View.VISIBLE) {
-                    velvetAppControllerOverlay.dismiss();
+                if (!status.agentOnline) {
+                    if (velvetAppControllerOverlay != null && velvetAppControllerOverlay.getVisibility() == View.VISIBLE) {
+                        velvetAppControllerOverlay.dismiss();
+                    }
+                    if (velvetYouTubePipOverlay != null && velvetYouTubePipOverlay.isShowing()) {
+                        velvetYouTubePipOverlay.dismiss();
+                    }
                 }
             }
 
@@ -1182,6 +1245,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             public void onMediaStateUpdated(VelvetBridgeModels.MediaPlaybackState state, android.graphics.Bitmap artwork) {
                 if (velvetAppControllerOverlay != null) {
                     velvetAppControllerOverlay.applyMediaState(state, artwork);
+                }
+                if (velvetYouTubePipOverlay != null && velvetYouTubePipOverlay.isShowing() && state != null && state.appId == VelvetAppId.YOUTUBE) {
+                    velvetYouTubePipOverlay.applyMediaState(state, artwork);
                 }
             }
 
@@ -1206,6 +1272,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (velvetAppControllerOverlay != null) {
                     velvetAppControllerOverlay.applyVideoFrame(appId, frame);
                 }
+                if (velvetYouTubePipOverlay != null && velvetYouTubePipOverlay.isShowing() && appId == VelvetAppId.YOUTUBE) {
+                    velvetYouTubePipOverlay.applyVideoFrame(frame);
+                }
             }
         });
     }
@@ -1213,6 +1282,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private void openRemoteAppController(VelvetAppId appId) {
         if (velvetBridgeClient == null || velvetAppControllerOverlay == null || !velvetBridgeClient.isPaired()) {
             return;
+        }
+        if (appId == VelvetAppId.YOUTUBE && velvetYouTubePipOverlay != null && velvetYouTubePipOverlay.isShowing()) {
+            velvetYouTubePipOverlay.dismiss();
         }
         VelvetBridgeModels.RemoteAppInfo info = velvetBridgeClient.getAppInfo(appId);
         VelvetBridgeModels.MediaPlaybackState media = velvetBridgeClient.getMediaState(appId);
@@ -1250,6 +1322,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         setPreferredOrientationForCurrentDisplay();
         if (velvetAppControllerOverlay != null) {
             velvetAppControllerOverlay.onParentConfigurationChanged();
+        }
+        if (velvetYouTubePipOverlay != null) {
+            velvetYouTubePipOverlay.onParentConfigurationChanged();
         }
         if (rootOverlayContainer != null) {
             ViewCompat.requestApplyInsets(rootOverlayContainer);
@@ -1767,6 +1842,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         if (velvetAppControllerOverlay != null) {
             velvetAppControllerOverlay.dismiss();
+        }
+        if (velvetYouTubePipOverlay != null) {
+            velvetYouTubePipOverlay.dismiss();
         }
         if (streamViewport != null && streamViewportLayoutListener != null) {
             streamViewport.removeOnLayoutChangeListener(streamViewportLayoutListener);
@@ -4060,6 +4138,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         if (velvetAppControllerOverlay != null) {
             velvetAppControllerOverlay.dismiss();
+        }
+        if (velvetYouTubePipOverlay != null) {
+            velvetYouTubePipOverlay.dismiss();
         }
         hideStreamKeyboardMenu();
         disableLocalCursorMode();
