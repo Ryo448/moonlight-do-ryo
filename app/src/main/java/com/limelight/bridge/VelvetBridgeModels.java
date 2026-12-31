@@ -65,12 +65,23 @@ public final class VelvetBridgeModels {
         public final boolean canSkipAd;
         public final String artworkHash;
         public final String artworkBase64;
+        public final String artworkUrl;
 
         public MediaPlaybackState(VelvetAppId appId, String playbackState, String title, String artist,
                                   String album, long positionMs, long durationMs, double playbackRate,
                                   long updatedAtMs, boolean shuffle, String repeat, int volume, boolean muted,
                                   boolean liked, boolean adPlaying, boolean canSkipAd,
                                   String artworkHash, String artworkBase64) {
+            this(appId, playbackState, title, artist, album, positionMs, durationMs, playbackRate,
+                    updatedAtMs, shuffle, repeat, volume, muted, liked, adPlaying, canSkipAd,
+                    artworkHash, artworkBase64, null);
+        }
+
+        public MediaPlaybackState(VelvetAppId appId, String playbackState, String title, String artist,
+                                  String album, long positionMs, long durationMs, double playbackRate,
+                                  long updatedAtMs, boolean shuffle, String repeat, int volume, boolean muted,
+                                  boolean liked, boolean adPlaying, boolean canSkipAd,
+                                  String artworkHash, String artworkBase64, String artworkUrl) {
             this.appId = appId;
             this.playbackState = playbackState != null ? playbackState : "stopped";
             this.title = title != null ? title : "";
@@ -89,6 +100,7 @@ public final class VelvetBridgeModels {
             this.canSkipAd = canSkipAd;
             this.artworkHash = artworkHash;
             this.artworkBase64 = artworkBase64;
+            this.artworkUrl = artworkUrl;
         }
 
         public boolean isPlaying() {

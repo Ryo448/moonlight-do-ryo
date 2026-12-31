@@ -3,6 +3,7 @@ package com.limelight.ui;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Rect;
@@ -13,6 +14,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.util.LruCache;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -35,8 +37,17 @@ import com.limelight.R;
 import com.limelight.bridge.VelvetAppId;
 import com.limelight.bridge.VelvetBridgeModels;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 
 /**
  * Native Velvet Material 3 remote controller for YouTube, Spotify and YouTube Music running on the PC.
@@ -67,6 +78,11 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
     private final Listener listener;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Rect safeInsets = new Rect();
+    private final LruCache<String, Bitmap> thumbnailCache = new LruCache<>(48);
+    private final OkHttpClient imageClient = new OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .build();
 
     private final int bgDark;
     private final int surfaceColor;
@@ -312,6 +328,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         artworkView = new ImageView(context);
         artworkView.setScaleType(ImageView.ScaleType.CENTER_CROP);
         artworkView.setBackground(roundedShape(surfaceHighColor, outlineColor, 18));
+        artworkView.setClipToOutline(true);
         LinearLayout.LayoutParams artParams = new LinearLayout.LayoutParams(dp(128), dp(128));
         playerColumn.addView(artworkView, artParams);
 
@@ -620,9 +637,17 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         trackArtist.setVisibility(sub.isEmpty() ? GONE : VISIBLE);
 
         if (artwork != null) {
+            artworkView.setTag(null);
             artworkView.setImageBitmap(artwork);
             artworkView.setPadding(0, 0, 0, 0);
+        } else if (state.artworkUrl != null && !state.artworkUrl.isEmpty()) {
+            loadThumbnailInto(
+                    artworkView,
+                    state.artworkUrl,
+                    currentAppId != null ? currentAppId.iconRes : R.drawable.ic_velvet_apps,
+                    28);
         } else if (state.artworkHash == null || state.artworkHash.isEmpty()) {
+            artworkView.setTag(null);
             artworkView.setImageResource(currentAppId != null ? currentAppId.iconRes : R.drawable.ic_velvet_apps);
             artworkView.setPadding(dp(28), dp(28), dp(28), dp(28));
         }
@@ -678,40 +703,137 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             return;
         }
 
+        boolean wideThumb = currentAppId == VelvetAppId.YOUTUBE;
+        int thumbW = dp(wideThumb ? 92 : 52);
+        int thumbH = dp(52);
+        int fallbackIcon = currentAppId != null ? currentAppId.iconRes : R.drawable.ic_velvet_apps;
+
         for (final VelvetBridgeModels.MediaItem item : payload.items) {
             LinearLayout row = new LinearLayout(getContext());
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(dp(12), dp(10), dp(12), dp(10));
-            row.setMinimumHeight(dp(52));
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), dp(8), dp(12), dp(8));
+            row.setMinimumHeight(dp(64));
             row.setBackground(new RippleDrawable(
                     ColorStateList.valueOf(rippleColor),
                     roundedShape(surfaceHighColor, outlineColor, 14),
                     roundedShape(Color.WHITE, Color.TRANSPARENT, 14)));
-            row.setOnClickListener(v -> listener.onPlayItem(currentAppId, item));
+            row.setOnClickListener(v -> {
+                if (currentAppId != null) {
+                    trackTitle.setText(item.title);
+                    trackArtist.setText(item.subtitle);
+                    trackArtist.setVisibility(item.subtitle.isEmpty() ? GONE : VISIBLE);
+                    headerStatus.setText(R.string.bridge_loading);
+                    if (item.thumbnailUrl != null && !item.thumbnailUrl.isEmpty()) {
+                        Bitmap cached = thumbnailCache.get(item.thumbnailUrl);
+                        if (cached != null) {
+                            artworkView.setTag(null);
+                            artworkView.setImageBitmap(cached);
+                            artworkView.setPadding(0, 0, 0, 0);
+                        } else {
+                            loadThumbnailInto(artworkView, item.thumbnailUrl, fallbackIcon, 28);
+                        }
+                    }
+                    listener.onPlayItem(currentAppId, item);
+                }
+            });
 
-            TextView title = makeText(14f, textColor, true);
+            ImageView thumb = new ImageView(getContext());
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setBackground(roundedShape(surfaceColor, outlineColor, 10));
+            thumb.setClipToOutline(true);
+            LinearLayout.LayoutParams thumbParams = new LinearLayout.LayoutParams(thumbW, thumbH);
+            thumbParams.setMarginEnd(dp(10));
+            row.addView(thumb, thumbParams);
+            loadThumbnailInto(thumb, item.thumbnailUrl, fallbackIcon, 12);
+
+            LinearLayout textCol = new LinearLayout(getContext());
+            textCol.setOrientation(LinearLayout.VERTICAL);
+
+            TextView title = makeText(13.5f, textColor, true);
             title.setText(item.title);
             title.setMaxLines(2);
             title.setEllipsize(TextUtils.TruncateAt.END);
-            row.addView(title);
+            textCol.addView(title);
 
             String meta = item.subtitle;
             if (!item.duration.isEmpty()) {
                 meta = meta.isEmpty() ? item.duration : meta + " · " + item.duration;
             }
             if (!meta.isEmpty()) {
-                TextView sub = makeText(12f, textSecondaryColor, false);
+                TextView sub = makeText(11.5f, textSecondaryColor, false);
                 sub.setText(meta);
                 sub.setMaxLines(1);
                 sub.setEllipsize(TextUtils.TruncateAt.END);
-                row.addView(sub);
+                LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(
+                        LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                subParams.topMargin = dp(2);
+                textCol.addView(sub, subParams);
             }
+
+            row.addView(textCol, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             rowParams.bottomMargin = dp(8);
             itemsList.addView(row, rowParams);
         }
+    }
+
+    private void loadThumbnailInto(ImageView view, String url, int fallbackRes, int fallbackPaddingDp) {
+        if (url == null || url.isEmpty() || !url.startsWith("http")) {
+            view.setTag(null);
+            view.setImageResource(fallbackRes);
+            int pad = dp(fallbackPaddingDp);
+            view.setPadding(pad, pad, pad, pad);
+            return;
+        }
+
+        Bitmap cached = thumbnailCache.get(url);
+        if (cached != null) {
+            view.setTag(url);
+            view.setImageBitmap(cached);
+            view.setPadding(0, 0, 0, 0);
+            return;
+        }
+
+        view.setTag(url);
+        view.setImageResource(fallbackRes);
+        int pad = dp(fallbackPaddingDp);
+        view.setPadding(pad, pad, pad, pad);
+
+        Request req = new Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0")
+                .build();
+        imageClient.newCall(req).enqueue(new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                // Keep fallback icon.
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                try (Response resp = response) {
+                    if (!resp.isSuccessful() || resp.body() == null) {
+                        return;
+                    }
+                    try (InputStream is = resp.body().byteStream()) {
+                        Bitmap bmp = BitmapFactory.decodeStream(is);
+                        if (bmp == null) {
+                            return;
+                        }
+                        thumbnailCache.put(url, bmp);
+                        handler.post(() -> {
+                            if (url.equals(view.getTag())) {
+                                view.setImageBitmap(bmp);
+                                view.setPadding(0, 0, 0, 0);
+                            }
+                        });
+                    }
+                }
+            }
+        });
     }
 
     public void setExpanded(boolean expanded) {

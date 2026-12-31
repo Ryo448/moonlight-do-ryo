@@ -201,7 +201,8 @@ public final class VelvetBridgeProtocol {
                 root.optBoolean("adPlaying", false),
                 root.optBoolean("canSkipAd", false),
                 root.has("artworkHash") && !root.isNull("artworkHash") ? root.optString("artworkHash", null) : null,
-                root.has("artworkBase64") && !root.isNull("artworkBase64") ? root.optString("artworkBase64", null) : null
+                root.has("artworkBase64") && !root.isNull("artworkBase64") ? root.optString("artworkBase64", null) : null,
+                root.has("artworkUrl") && !root.isNull("artworkUrl") ? root.optString("artworkUrl", null) : null
         );
     }
 
