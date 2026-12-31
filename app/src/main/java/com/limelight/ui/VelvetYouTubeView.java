@@ -72,6 +72,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         void onSearchFocusChanged(boolean focused);
         void onVideoSubscriptionNeeded(boolean needed, int maxWidth, int fps);
         void onEnterStreamPip(Bitmap lastFrame);
+        void onVideoFullscreenChanged(boolean fullscreen);
     }
 
     private enum Screen {
@@ -183,8 +184,9 @@ public final class VelvetYouTubeView extends FrameLayout {
     private final LinearLayout watchLandscapeLeft;
     private final LinearLayout watchLandscapeRight;
     private final ScrollView watchLandscapeQueueScroll;
+    private final FrameLayout watchFullscreenSlot;
 
-    // Shared Watch widgets (reparented between portrait and landscape seamlessly)
+    // Shared Watch widgets (reparented between portrait, landscape and fullscreen seamlessly)
     private final FrameLayout watchVideoBox;
     private final ImageView watchArtworkView;
     private final ImageView watchVideoFrameView;
@@ -198,6 +200,7 @@ public final class VelvetYouTubeView extends FrameLayout {
     private final ImageButton watchPlayPauseBtn;
     private final Button watchSkipAdBtn;
     private final TextView watchTimeText;
+    private final ImageButton watchFullscreenBtn;
     private final SeekBar watchSeekBar;
 
     private final LinearLayout watchMetaBlock;
@@ -232,6 +235,8 @@ public final class VelvetYouTubeView extends FrameLayout {
     private boolean watchControlsVisible;
     private boolean watchSeeking;
     private boolean watchSwipingDown;
+    private boolean watchSwipingUp;
+    private boolean videoFullscreen;
     private float watchDownX;
     private float watchDownY;
     private boolean miniplayerDismissed;
@@ -575,6 +580,12 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchLandscapeQueueScroll = new ScrollView(context);
         watchRoot.addView(watchLandscapeRoot, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        // Fullscreen video slot (pure black background, centered 16:9 in portrait, fills screen in landscape)
+        watchFullscreenSlot = new FrameLayout(context);
+        watchFullscreenSlot.setBackgroundColor(Color.BLACK);
+        watchFullscreenSlot.setVisibility(GONE);
+        watchRoot.addView(watchFullscreenSlot, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
         // Shared Video Box
         watchVideoBox = new FrameLayout(context);
         watchVideoBox.setBackgroundColor(Color.BLACK);
@@ -613,7 +624,13 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchControlsOverlay.setVisibility(GONE);
 
         ImageButton minimizeWatchBtn = makeIconButton(R.drawable.ic_velvet_chevron_down, R.string.bridge_yt_cd_minimize_watch, Color.WHITE);
-        minimizeWatchBtn.setOnClickListener(v -> minimizeWatchToHome());
+        minimizeWatchBtn.setOnClickListener(v -> {
+            if (videoFullscreen) {
+                setVideoFullscreen(false);
+            } else {
+                minimizeWatchToHome();
+            }
+        });
         LayoutParams minLp = new LayoutParams(dp(40), dp(40), Gravity.TOP | Gravity.START);
         minLp.setMargins(dp(4), dp(4), 0, 0);
         watchControlsOverlay.addView(minimizeWatchBtn, minLp);
@@ -690,10 +707,20 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchTimeText.setText("0:00 / 0:00");
         timeAndPipRow.addView(watchTimeText, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
-        // PiP over Stream button (REPLACES fullscreen!)
+        // PiP over Stream button
         ImageButton pipBtn = makeIconButton(R.drawable.ic_velvet_pip, R.string.bridge_yt_cd_pip, Color.WHITE);
-        pipBtn.setOnClickListener(v -> host.onEnterStreamPip(lastVideoBitmap));
+        pipBtn.setOnClickListener(v -> {
+            if (videoFullscreen) {
+                setVideoFullscreen(false);
+            }
+            host.onEnterStreamPip(lastVideoBitmap);
+        });
         timeAndPipRow.addView(pipBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        // Video Fullscreen button (next to PiP)
+        watchFullscreenBtn = makeIconButton(R.drawable.ic_velvet_expand, R.string.bridge_yt_cd_video_fullscreen, Color.WHITE);
+        watchFullscreenBtn.setOnClickListener(v -> setVideoFullscreen(!videoFullscreen));
+        timeAndPipRow.addView(watchFullscreenBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
         watchBottomArea.addView(timeAndPipRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         watchSeekBar = new SeekBar(context);
@@ -757,9 +784,18 @@ public final class VelvetYouTubeView extends FrameLayout {
             public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
                 if (e1 != null && e2 != null && !watchSeeking) {
                     float dy = e2.getY() - e1.getY();
-                    if (dy > dp(42) && Math.abs(velocityY) > 900f && Math.abs(velocityY) > Math.abs(velocityX) * 1.3f) {
+                    if (dy > dp(42) && velocityY > 900f && Math.abs(velocityY) > Math.abs(velocityX) * 1.3f) {
                         resetWatchDragTransform();
-                        minimizeWatchToHome();
+                        if (videoFullscreen) {
+                            setVideoFullscreen(false);
+                        } else {
+                            minimizeWatchToHome();
+                        }
+                        return true;
+                    }
+                    if (!videoFullscreen && -dy > dp(42) && velocityY < -900f && Math.abs(velocityY) > Math.abs(velocityX) * 1.3f) {
+                        resetWatchDragTransform();
+                        setVideoFullscreen(true);
                         return true;
                     }
                 }
@@ -775,13 +811,19 @@ public final class VelvetYouTubeView extends FrameLayout {
                     watchDownX = event.getRawX();
                     watchDownY = event.getRawY();
                     watchSwipingDown = false;
+                    watchSwipingUp = false;
                     return gestureDetector.onTouchEvent(event);
                 case MotionEvent.ACTION_MOVE:
                     float dx = event.getRawX() - watchDownX;
                     float dy = event.getRawY() - watchDownY;
-                    if (!watchSwipingDown && dy > touchSlop * 1.5f && dy > Math.abs(dx) * 1.3f) {
-                        watchSwipingDown = true;
-                        setWatchControlsVisible(false);
+                    if (!watchSwipingDown && !watchSwipingUp) {
+                        if (dy > touchSlop * 1.5f && dy > Math.abs(dx) * 1.3f) {
+                            watchSwipingDown = true;
+                            setWatchControlsVisible(false);
+                        } else if (!videoFullscreen && -dy > touchSlop * 1.5f && -dy > Math.abs(dx) * 1.3f) {
+                            watchSwipingUp = true;
+                            setWatchControlsVisible(false);
+                        }
                     }
                     if (watchSwipingDown) {
                         float clamped = Math.max(0f, Math.min(dy * 0.45f, dp(120)));
@@ -791,23 +833,44 @@ public final class VelvetYouTubeView extends FrameLayout {
                         watchRoot.setScaleY(scale);
                         return true;
                     }
+                    if (watchSwipingUp) {
+                        float clamped = Math.max(-dp(70), Math.min(0f, dy * 0.35f));
+                        watchRoot.setTranslationY(clamped);
+                        return true;
+                    }
                     return gestureDetector.onTouchEvent(event);
                 case MotionEvent.ACTION_UP:
                     if (watchSwipingDown) {
                         float upDy = event.getRawY() - watchDownY;
                         watchSwipingDown = false;
-                        if (upDy >= dp(72)) {
+                        if (upDy >= dp(68)) {
                             resetWatchDragTransform();
-                            minimizeWatchToHome();
+                            if (videoFullscreen) {
+                                setVideoFullscreen(false);
+                            } else {
+                                minimizeWatchToHome();
+                            }
                         } else {
                             watchRoot.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(150).start();
                         }
                         return true;
                     }
+                    if (watchSwipingUp) {
+                        float upDy = event.getRawY() - watchDownY;
+                        watchSwipingUp = false;
+                        if (-upDy >= dp(64)) {
+                            resetWatchDragTransform();
+                            setVideoFullscreen(true);
+                        } else {
+                            watchRoot.animate().translationY(0f).setDuration(150).start();
+                        }
+                        return true;
+                    }
                     return gestureDetector.onTouchEvent(event);
                 case MotionEvent.ACTION_CANCEL:
-                    if (watchSwipingDown) {
+                    if (watchSwipingDown || watchSwipingUp) {
                         watchSwipingDown = false;
+                        watchSwipingUp = false;
                         watchRoot.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(150).start();
                         return true;
                     }
@@ -1001,8 +1064,40 @@ public final class VelvetYouTubeView extends FrameLayout {
         handler.removeCallbacks(homeEmptyRetryRunnable);
         handler.removeCallbacks(queueReloadAfterPlayRunnable);
         resetWatchDragTransform();
+        if (videoFullscreen) {
+            clearVideoFullscreenState();
+        }
         hideKeyboard();
         videoSubscribedState = false;
+    }
+
+    private void setVideoFullscreen(boolean fs) {
+        if (this.videoFullscreen == fs) {
+            return;
+        }
+        this.videoFullscreen = fs;
+        watchFullscreenBtn.setImageResource(fs ? R.drawable.ic_velvet_collapse : R.drawable.ic_velvet_expand);
+        watchFullscreenBtn.setContentDescription(getContext().getString(
+                fs ? R.string.bridge_yt_cd_video_exit_fullscreen : R.string.bridge_yt_cd_video_fullscreen));
+        watchExpandBtn.setVisibility(fs ? GONE : VISIBLE);
+        watchArtworkView.setScaleType(fs ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+        host.onVideoFullscreenChanged(fs);
+        reparentWatchViews(isLandscapeViewport());
+        int w = lastViewportW > 0 ? lastViewportW : getWidth();
+        int h = lastViewportH > 0 ? lastViewportH : getHeight();
+        updateWatchVideoBoxDimensions(w, h, isLandscapeViewport());
+        syncVideoSubscription();
+    }
+
+    private void clearVideoFullscreenState() {
+        this.videoFullscreen = false;
+        watchFullscreenBtn.setImageResource(R.drawable.ic_velvet_expand);
+        watchFullscreenBtn.setContentDescription(getContext().getString(R.string.bridge_yt_cd_video_fullscreen));
+        watchExpandBtn.setVisibility(VISIBLE);
+        watchArtworkView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        watchFullscreenSlot.setVisibility(GONE);
+        watchControlsOverlay.setPadding(0, 0, 0, 0);
+        host.onVideoFullscreenChanged(false);
     }
 
     public void setExpandedState(boolean expanded) {
@@ -1165,6 +1260,10 @@ public final class VelvetYouTubeView extends FrameLayout {
             closeSearchInput();
             return true;
         }
+        if (currentScreen == Screen.WATCH && videoFullscreen) {
+            setVideoFullscreen(false);
+            return true;
+        }
         if (currentScreen == Screen.WATCH) {
             minimizeWatchToHome();
             return true;
@@ -1210,7 +1309,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         lastSplitLandscape = landscape;
 
         if (currentScreen == Screen.WATCH) {
-            if (lastWatchLandscape == null || lastWatchLandscape != landscape) {
+            if (!videoFullscreen && (lastWatchLandscape == null || lastWatchLandscape != landscape)) {
                 reparentWatchViews(landscape);
             }
             updateWatchVideoBoxDimensions(w, h, landscape);
@@ -1233,6 +1332,9 @@ public final class VelvetYouTubeView extends FrameLayout {
             lastFeedScreen = screen;
         }
 
+        if (screen != Screen.WATCH && videoFullscreen) {
+            clearVideoFullscreenState();
+        }
         if (screen != Screen.SEARCH_INPUT) {
             hideKeyboard();
         }
@@ -1366,6 +1468,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchRoot.setScaleX(1f);
         watchRoot.setScaleY(1f);
         watchSwipingDown = false;
+        watchSwipingUp = false;
     }
 
     private void handleVideoItemClick(VelvetBridgeModels.MediaItem item) {
@@ -1439,6 +1542,19 @@ public final class VelvetYouTubeView extends FrameLayout {
     }
 
     private void reparentWatchViews(boolean landscape) {
+        if (videoFullscreen) {
+            detachFromParent(watchVideoBox);
+            watchPortraitRoot.setVisibility(GONE);
+            watchLandscapeRoot.setVisibility(GONE);
+            watchFullscreenSlot.setVisibility(VISIBLE);
+            watchFullscreenSlot.addView(watchVideoBox, new FrameLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            watchControlsOverlay.setPadding(dp(10), dp(10), dp(10), dp(10));
+            return;
+        }
+
+        watchFullscreenSlot.setVisibility(GONE);
+        watchControlsOverlay.setPadding(0, 0, 0, 0);
         lastWatchLandscape = landscape;
         detachFromParent(watchVideoBox);
         detachFromParent(watchMetaBlock);
@@ -1475,9 +1591,18 @@ public final class VelvetYouTubeView extends FrameLayout {
     }
 
     private void updateWatchVideoBoxDimensions(int w, int h, boolean landscape) {
+        if (videoFullscreen) {
+            ViewGroup.LayoutParams flp = watchVideoBox.getLayoutParams();
+            if (flp != null && (flp.width != LayoutParams.MATCH_PARENT || flp.height != LayoutParams.MATCH_PARENT)) {
+                flp.width = LayoutParams.MATCH_PARENT;
+                flp.height = LayoutParams.MATCH_PARENT;
+                watchVideoBox.setLayoutParams(flp);
+            }
+            return;
+        }
         if (w <= 0 || h <= 0) return;
+        if (!(watchVideoBox.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
         LinearLayout.LayoutParams vlp = (LinearLayout.LayoutParams) watchVideoBox.getLayoutParams();
-        if (vlp == null) return;
         if (landscape) {
             int maxVideoH = Math.max(dp(120), h - dp(108));
             int availLeftW = Math.round((w - dp(30)) * (1.45f / 2.45f));
@@ -1532,8 +1657,8 @@ public final class VelvetYouTubeView extends FrameLayout {
     private void syncVideoSubscription() {
         boolean isVisible = getVisibility() == VISIBLE;
         if (isVisible && currentScreen == Screen.WATCH) {
-            int maxW = expanded ? 720 : 540;
-            int fps = expanded ? 15 : 12;
+            int maxW = (expanded || videoFullscreen) ? 720 : 540;
+            int fps = (expanded || videoFullscreen) ? 15 : 12;
             if (!videoSubscribedState || videoSubscribedMaxW != maxW || videoSubscribedFps != fps) {
                 videoSubscribedState = true;
                 videoSubscribedMaxW = maxW;

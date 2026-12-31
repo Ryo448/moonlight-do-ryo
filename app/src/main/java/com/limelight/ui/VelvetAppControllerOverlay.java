@@ -201,6 +201,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
     private int subscribedVideoFps;
     private boolean hasLiveVideoFrame;
     private boolean expanded;
+    private boolean youtubeVideoFullscreen;
     private boolean seeking;
     private boolean adjustingVolume;
     private boolean splitTwoColumnsNow;
@@ -824,6 +825,12 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
                     listener.onEnterYouTubePip(lastFrame);
                 }
             }
+
+            @Override
+            public void onVideoFullscreenChanged(boolean fullscreen) {
+                youtubeVideoFullscreen = fullscreen;
+                applyResponsiveLayout(getWidth(), getHeight());
+            }
         });
         youtubeView.setVisibility(GONE);
         card.addView(youtubeView, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
@@ -896,6 +903,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
 
         boolean installed = info != null && info.installed;
         if (!installed) {
+            youtubeVideoFullscreen = false;
             youtubeView.onDeactivated();
             youtubeView.setVisibility(GONE);
             header.setVisibility(VISIBLE);
@@ -927,6 +935,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             return;
         }
 
+        youtubeVideoFullscreen = false;
         youtubeView.onDeactivated();
         youtubeView.setVisibility(GONE);
         listener.onYouTubeVisibilityChanged(false);
@@ -1334,6 +1343,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
 
     public void dismiss() {
         handler.removeCallbacks(tickRunnable);
+        youtubeVideoFullscreen = false;
         youtubeView.onDeactivated();
         if (videoSubscribed) {
             videoSubscribed = false;
@@ -1359,6 +1369,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
      */
     public void dismissForPip() {
         handler.removeCallbacks(tickRunnable);
+        youtubeVideoFullscreen = false;
         youtubeView.onDeactivated();
         videoSubscribed = false;
         subscribedVideoApp = null;
@@ -1409,6 +1420,20 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         boolean landscape = w > h;
         LayoutParams cardParams = (LayoutParams) card.getLayoutParams();
         boolean ytMode = isUsingYouTubeView();
+
+        if (ytMode && youtubeVideoFullscreen) {
+            scrimView.setVisibility(GONE);
+            card.setBackgroundColor(Color.BLACK);
+            card.setClipToOutline(false);
+            card.setPadding(0, 0, 0, 0);
+            cardParams.width = LayoutParams.MATCH_PARENT;
+            cardParams.height = LayoutParams.MATCH_PARENT;
+            cardParams.setMargins(0, 0, 0, 0);
+            cardParams.gravity = Gravity.CENTER;
+            card.setLayoutParams(cardParams);
+            youtubeView.onViewportSizeChanged(w, h);
+            return;
+        }
 
         if (expanded) {
             scrimView.setVisibility(GONE);

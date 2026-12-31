@@ -93,4 +93,6 @@
     <string name="bridge_yt_cd_reopen_yt">Reopen YouTube</string>
     <string name="bridge_yt_cd_fill_search">Fill search</string>
     <string name="bridge_yt_no_recent_searches">Type to search videos on YouTube.</string>
+    <string name="bridge_yt_cd_video_fullscreen">Fullscreen</string>
+    <string name="bridge_yt_cd_video_exit_fullscreen">Exit fullscreen</string>
 </resources>
