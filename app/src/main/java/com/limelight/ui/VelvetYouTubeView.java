@@ -238,6 +238,10 @@ public final class VelvetYouTubeView extends FrameLayout {
     private boolean hasMiniPlayerPositioned;
     private boolean homeLoadedOnce;
     private int homeEmptyRetryCount;
+    private int lastViewportW;
+    private int lastViewportH;
+    private Boolean lastRenderedFeedLandscape;
+    private Boolean lastWatchLandscape;
     private boolean lastSplitLandscape;
     private boolean videoSubscribedState;
     private int videoSubscribedMaxW;
@@ -1068,7 +1072,13 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchChannelName.setVisibility(state.artist.isEmpty() ? GONE : VISIBLE);
 
         if (state.channelAvatarUrl != null && !state.channelAvatarUrl.isEmpty()) {
+            watchChannelAvatar.setVisibility(VISIBLE);
+            setChannelNameMarginStart(dp(10));
             loadImageInto(watchChannelAvatar, state.channelAvatarUrl, R.drawable.ic_velvet_person, 0, true);
+        } else {
+            watchChannelAvatar.setTag(null);
+            watchChannelAvatar.setVisibility(GONE);
+            setChannelNameMarginStart(0);
         }
 
         // Subscribe pill state
@@ -1174,16 +1184,37 @@ public final class VelvetYouTubeView extends FrameLayout {
         }
     }
 
+    private boolean isLandscapeViewport() {
+        if (lastViewportW > 0 && lastViewportH > 0) {
+            return lastViewportW > lastViewportH;
+        }
+        if (getWidth() > 0 && getHeight() > 0) {
+            return getWidth() > getHeight();
+        }
+        return getResources().getDisplayMetrics().widthPixels > getResources().getDisplayMetrics().heightPixels;
+    }
+
+    private void setChannelNameMarginStart(int px) {
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) watchChannelName.getLayoutParams();
+        if (lp != null && lp.getMarginStart() != px) {
+            lp.setMarginStart(px);
+            watchChannelName.setLayoutParams(lp);
+        }
+    }
+
     public void onViewportSizeChanged(int w, int h) {
         if (w <= 0 || h <= 0) return;
+        lastViewportW = w;
+        lastViewportH = h;
         boolean landscape = w > h;
-        boolean layoutChanged = landscape != lastSplitLandscape;
         lastSplitLandscape = landscape;
 
         if (currentScreen == Screen.WATCH) {
-            reparentWatchViews(landscape);
+            if (lastWatchLandscape == null || lastWatchLandscape != landscape) {
+                reparentWatchViews(landscape);
+            }
             updateWatchVideoBoxDimensions(w, h, landscape);
-        } else if (layoutChanged) {
+        } else if (lastRenderedFeedLandscape == null || lastRenderedFeedLandscape != landscape) {
             if (currentScreen == Screen.HOME) {
                 renderFeedItems(homeItems, null);
             } else if (currentScreen == Screen.HISTORY) {
@@ -1221,8 +1252,8 @@ public final class VelvetYouTubeView extends FrameLayout {
         updateMiniPlayerVisibility();
 
         if (screen == Screen.WATCH) {
-            int w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
-            int h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+            int w = lastViewportW > 0 ? lastViewportW : (getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels);
+            int h = lastViewportH > 0 ? lastViewportH : (getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels);
             boolean landscape = w > h;
             lastSplitLandscape = landscape;
             reparentWatchViews(landscape);
@@ -1345,7 +1376,13 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchChannelName.setText(chName);
         watchChannelName.setVisibility(chName.isEmpty() ? GONE : VISIBLE);
         if (item.channelAvatarUrl != null && !item.channelAvatarUrl.isEmpty()) {
+            watchChannelAvatar.setVisibility(VISIBLE);
+            setChannelNameMarginStart(dp(10));
             loadImageInto(watchChannelAvatar, item.channelAvatarUrl, R.drawable.ic_velvet_person, 0, true);
+        } else {
+            watchChannelAvatar.setTag(null);
+            watchChannelAvatar.setVisibility(GONE);
+            setChannelNameMarginStart(0);
         }
         if (item.thumbnailUrl != null && !item.thumbnailUrl.isEmpty()) {
             loadImageInto(watchArtworkView, item.thumbnailUrl, R.drawable.ic_velvet_app_youtube, 36, false);
@@ -1402,6 +1439,7 @@ public final class VelvetYouTubeView extends FrameLayout {
     }
 
     private void reparentWatchViews(boolean landscape) {
+        lastWatchLandscape = landscape;
         detachFromParent(watchVideoBox);
         detachFromParent(watchMetaBlock);
         detachFromParent(watchActionsRow);
@@ -1557,9 +1595,8 @@ public final class VelvetYouTubeView extends FrameLayout {
             return;
         }
 
-        int w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
-        int h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
-        boolean landscape = w > h;
+        boolean landscape = isLandscapeViewport();
+        lastRenderedFeedLandscape = landscape;
 
         if (currentScreen == Screen.SEARCH_RESULTS && landscape) {
             // Landscape Search Results: horizontal split card (Image 5)
@@ -1576,13 +1613,13 @@ public final class VelvetYouTubeView extends FrameLayout {
             for (int i = 0; i < items.size(); i += 2) {
                 LinearLayout row = new LinearLayout(getContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                View leftCard = buildVerticalVideoCard(items.get(i), true);
+                View leftCard = buildVerticalVideoCard(items.get(i), true, true);
                 LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
                 lLp.setMarginEnd(dp(5));
                 row.addView(leftCard, lLp);
 
                 if (i + 1 < items.size()) {
-                    View rightCard = buildVerticalVideoCard(items.get(i + 1), true);
+                    View rightCard = buildVerticalVideoCard(items.get(i + 1), true, true);
                     LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
                     rLp.setMarginStart(dp(5));
                     row.addView(rightCard, rLp);
@@ -1601,7 +1638,7 @@ public final class VelvetYouTubeView extends FrameLayout {
             // Portrait Home/History/Search Results: 1-column full-width cards (Images 1 & 6)
             feedContainer.setPadding(dp(0), dp(2), dp(0), dp(76));
             for (VelvetBridgeModels.MediaItem item : items) {
-                View card = buildVerticalVideoCard(item, false);
+                View card = buildVerticalVideoCard(item, false, true);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 lp.bottomMargin = dp(18);
                 feedContainer.addView(card, lp);
@@ -1619,7 +1656,7 @@ public final class VelvetYouTubeView extends FrameLayout {
             return;
         }
 
-        boolean landscape = lastSplitLandscape;
+        boolean landscape = isLandscapeViewport();
         for (VelvetBridgeModels.MediaItem item : currentQueueItems) {
             if (landscape) {
                 View row = buildCompactQueueCard(item);
@@ -1627,7 +1664,7 @@ public final class VelvetYouTubeView extends FrameLayout {
                 lp.bottomMargin = dp(10);
                 watchQueueContainer.addView(row, lp);
             } else {
-                View card = buildVerticalVideoCard(item, false);
+                View card = buildVerticalVideoCard(item, false, false);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 lp.bottomMargin = dp(18);
                 watchQueueContainer.addView(card, lp);
@@ -1635,7 +1672,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         }
     }
 
-    private View buildVerticalVideoCard(final VelvetBridgeModels.MediaItem item, boolean roundedGridCard) {
+    private View buildVerticalVideoCard(final VelvetBridgeModels.MediaItem item, boolean roundedGridCard, boolean allowAvatar) {
         LinearLayout card = new LinearLayout(getContext());
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(new RippleDrawable(ColorStateList.valueOf(YT_RIPPLE), null, null));
@@ -1668,12 +1705,15 @@ public final class VelvetYouTubeView extends FrameLayout {
         infoRow.setGravity(Gravity.TOP);
         infoRow.setPadding(roundedGridCard ? dp(2) : dp(12), dp(10), roundedGridCard ? dp(2) : dp(12), dp(0));
 
-        ImageView avatar = new ImageView(getContext());
-        avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        avatar.setBackground(roundedShape(YT_PILL, Color.TRANSPARENT, 999));
-        avatar.setClipToOutline(true);
-        loadImageInto(avatar, item.channelAvatarUrl, R.drawable.ic_velvet_person, 6, true);
-        infoRow.addView(avatar, new LinearLayout.LayoutParams(dp(roundedGridCard ? 30 : 36), dp(roundedGridCard ? 30 : 36)));
+        boolean showAvatar = allowAvatar && item.channelAvatarUrl != null && !item.channelAvatarUrl.isEmpty();
+        if (showAvatar) {
+            ImageView avatar = new ImageView(getContext());
+            avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            avatar.setBackground(roundedShape(YT_PILL, Color.TRANSPARENT, 999));
+            avatar.setClipToOutline(true);
+            loadImageInto(avatar, item.channelAvatarUrl, R.drawable.ic_velvet_person, 6, true);
+            infoRow.addView(avatar, new LinearLayout.LayoutParams(dp(roundedGridCard ? 30 : 36), dp(roundedGridCard ? 30 : 36)));
+        }
 
         LinearLayout textCol = new LinearLayout(getContext());
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -1686,7 +1726,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         if (!item.subtitle.isEmpty()) {
             TextView sub = makeText(roundedGridCard ? 11.5f : 12.5f, YT_TEXT_SEC, false);
             sub.setText(item.subtitle);
-            sub.setMaxLines(1);
+            sub.setMaxLines(2);
             sub.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             sLp.topMargin = dp(2);
@@ -1694,7 +1734,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         }
 
         LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        tcLp.setMarginStart(dp(10));
+        tcLp.setMarginStart(showAvatar ? dp(10) : 0);
         infoRow.addView(textCol, tcLp);
         card.addView(infoRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
@@ -1745,18 +1785,20 @@ public final class VelvetYouTubeView extends FrameLayout {
             textCol.addView(sub, sLp);
         }
 
-        LinearLayout chLine = new LinearLayout(getContext());
-        chLine.setOrientation(LinearLayout.HORIZONTAL);
-        chLine.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView chAv = new ImageView(getContext());
-        chAv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        chAv.setBackground(roundedShape(YT_PILL, Color.TRANSPARENT, 999));
-        chAv.setClipToOutline(true);
-        loadImageInto(chAv, item.channelAvatarUrl, R.drawable.ic_velvet_person, 4, true);
-        chLine.addView(chAv, new LinearLayout.LayoutParams(dp(22), dp(22)));
-        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        clLp.topMargin = dp(6);
-        textCol.addView(chLine, clLp);
+        if (item.channelAvatarUrl != null && !item.channelAvatarUrl.isEmpty()) {
+            LinearLayout chLine = new LinearLayout(getContext());
+            chLine.setOrientation(LinearLayout.HORIZONTAL);
+            chLine.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView chAv = new ImageView(getContext());
+            chAv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            chAv.setBackground(roundedShape(YT_PILL, Color.TRANSPARENT, 999));
+            chAv.setClipToOutline(true);
+            loadImageInto(chAv, item.channelAvatarUrl, R.drawable.ic_velvet_person, 4, true);
+            chLine.addView(chAv, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            clLp.topMargin = dp(6);
+            textCol.addView(chLine, clLp);
+        }
 
         LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.55f);
         tcLp.setMarginStart(dp(12));
