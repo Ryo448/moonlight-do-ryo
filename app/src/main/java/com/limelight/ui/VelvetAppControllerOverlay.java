@@ -192,6 +192,9 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
     private String activeVideoMode = "music";
     private boolean canSwitchVideoMode;
     private boolean videoSubscribed;
+    private VelvetAppId subscribedVideoApp;
+    private int subscribedVideoMaxW;
+    private int subscribedVideoFps;
     private boolean hasLiveVideoFrame;
     private boolean expanded;
     private boolean seeking;
@@ -1138,14 +1141,21 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         if (wantsVideo && currentAppId != null) {
             int maxW = expanded ? 720 : 540;
             int fps = expanded ? 15 : 12;
-            listener.onVideoSubscribe(currentAppId, maxW, fps);
-            videoSubscribed = true;
+            if (!videoSubscribed || subscribedVideoApp != currentAppId
+                    || subscribedVideoMaxW != maxW || subscribedVideoFps != fps) {
+                subscribedVideoApp = currentAppId;
+                subscribedVideoMaxW = maxW;
+                subscribedVideoFps = fps;
+                videoSubscribed = true;
+                listener.onVideoSubscribe(currentAppId, maxW, fps);
+            }
             if (hasLiveVideoFrame) {
                 videoFrameView.setVisibility(VISIBLE);
             }
         } else {
             if (videoSubscribed) {
                 videoSubscribed = false;
+                subscribedVideoApp = null;
                 listener.onVideoUnsubscribe();
             }
             videoFrameView.setVisibility(GONE);
@@ -1169,6 +1179,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         handler.removeCallbacks(tickRunnable);
         if (videoSubscribed) {
             videoSubscribed = false;
+            subscribedVideoApp = null;
             listener.onVideoUnsubscribe();
         }
         hideKeyboard();
