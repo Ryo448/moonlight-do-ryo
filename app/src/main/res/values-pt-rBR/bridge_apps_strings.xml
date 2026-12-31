@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bridge_menu_apps">Aplicativos</string>
+    <string name="bridge_app_youtube">YouTube</string>
+    <string name="bridge_app_spotify">Spotify</string>
+    <string name="bridge_app_youtube_music">YouTube Music</string>
+
+    <string name="bridge_pair_title">Conectar ao Bridge</string>
+    <string name="bridge_pair_subtitle">Digite o código de 6 dígitos exibido no PC</string>
+    <string name="bridge_pair_submitting">Validando código…</string>
+    <string name="bridge_pair_invalid">Código incorreto. Confira no PC.</string>
+    <string name="bridge_pair_locked">Muitas tentativas. Aguarde 30s.</string>
+    <string name="bridge_pair_backspace">Apagar dígito</string>
+    <string name="bridge_pair_confirm">Confirmar código</string>
+    <string name="bridge_back_to_menu">Voltar ao menu</string>
+
+    <string name="bridge_app_status_playing">Tocando agora</string>
+    <string name="bridge_app_status_running">Aberto no PC</string>
+    <string name="bridge_app_status_installed">Instalado</string>
+    <string name="bridge_app_status_not_installed">Não instalado</string>
+
+    <string name="bridge_install_title">%1$s não está instalado no PC</string>
+    <string name="bridge_install_youtube_hint">Acesse youtube.com no Edge ou Chrome do PC e clique em \"Instalar aplicativo\" na barra de endereço.</string>
+    <string name="bridge_install_ytmusic_hint">Acesse music.youtube.com no Edge ou Chrome do PC e clique em \"Instalar aplicativo\" na barra de endereço.</string>
+    <string name="bridge_install_spotify_hint">Instale o Spotify pela Microsoft Store ou em spotify.com no seu PC.</string>
+    <string name="bridge_install_open_pc">Abrir no PC para instalar</string>
+    <string name="bridge_install_recheck">Verificar novamente</string>
+    <string name="bridge_install_opened_toast">Página de instalação aberta no PC</string>
+    <string name="bridge_install_failed_toast">Não foi possível abrir a página no PC</string>
+
+    <string name="bridge_tab_now">Tocando</string>
+    <string name="bridge_tab_explore">Explorar</string>
+    <string name="bridge_tab_search">Buscar</string>
+    <string name="bridge_tab_queue">Fila</string>
+
+    <string name="bridge_nothing_playing">Nada tocando ainda</string>
+    <string name="bridge_playing_on_pc">Tocando no PC</string>
+    <string name="bridge_paused_on_pc">Pausado no PC</string>
+    <string name="bridge_skip_ad">Pular anúncio</string>
+    <string name="bridge_search_hint">Buscar músicas, vídeos ou artistas…</string>
+    <string name="bridge_search_action">Buscar</string>
+    <string name="bridge_empty_items">Nenhum item disponível no momento.</string>
+    <string name="bridge_loading">Carregando…</string>
+    <string name="bridge_app_volume">Volume do app</string>
+
+    <string name="bridge_cd_expand">Expandir para tela inteira</string>
+    <string name="bridge_cd_collapse">Sair da tela inteira</string>
+    <string name="bridge_cd_close">Fechar controle</string>
+    <string name="bridge_cd_window_show">Mostrar janela no PC</string>
+    <string name="bridge_cd_window_hide">Ocultar janela no PC</string>
+    <string name="bridge_cd_prev">Anterior</string>
+    <string name="bridge_cd_next">Próxima</string>
+    <string name="bridge_cd_play">Reproduzir</string>
+    <string name="bridge_cd_pause">Pausar</string>
+    <string name="bridge_cd_shuffle">Aleatório</string>
+    <string name="bridge_cd_repeat">Repetir</string>
+    <string name="bridge_cd_like">Curtir</string>
+    <string name="bridge_cd_mute">Silenciar app</string>
+</resources>

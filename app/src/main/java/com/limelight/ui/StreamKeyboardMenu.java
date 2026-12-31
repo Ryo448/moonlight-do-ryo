@@ -30,10 +30,16 @@ import android.widget.TextView;
 import androidx.core.content.ContextCompat;
 
 import com.limelight.R;
+import com.limelight.bridge.VelvetAppId;
+import com.limelight.bridge.VelvetBridgeModels;
 import com.limelight.nvstream.input.KeyboardPacket;
 import com.limelight.preferences.PreferenceConfiguration.KeyboardInputMode;
 import com.limelight.preferences.PreferenceConfiguration.ScreenOrientation;
 import com.limelight.preferences.PreferenceConfiguration.TouchMode;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 public final class StreamKeyboardMenu extends ViewGroup {
     private static final int HANDLE_ALPHA_IDLE = 0xB8;
@@ -89,6 +95,9 @@ public final class StreamKeyboardMenu extends ViewGroup {
         void onToggleKeyboard();
         void onUnlockControls();
         void onSpectatorPictureInPicture();
+        void onSubmitBridgePin(String pin);
+        void onRefreshBridgeApps();
+        void onRemoteAppSelected(VelvetAppId appId);
     }
 
     private final int surfaceColor;
@@ -128,12 +137,30 @@ public final class StreamKeyboardMenu extends ViewGroup {
     private final ImageView specialChevron;
     private final TextView specialActiveBadge;
     private final ImageView settingsChevron;
+    private final ImageView appsChevron;
+    private final ImageView spectatorAppsChevron;
     private final LinearLayout chips;
     private final StreamSettingsScrollView popup;
     private final LinearLayout panels;
     private final LinearLayout shortcuts;
     private final LinearLayout spectatorPanel;
     private final LinearLayout specialDisclosure;
+    private final LinearLayout appsDisclosure;
+    private final LinearLayout spectatorAppsDisclosure;
+    private final LinearLayout appsPanel;
+    private final LinearLayout appsBack;
+    private final LinearLayout appsPairingContent;
+    private final LinearLayout appsListContent;
+    private final TextView[] pinBoxes = new TextView[6];
+    private final TextView pinStatusText;
+    private final TextView[] appSubtitles = new TextView[3];
+    private final View[] appPlayingDots = new View[3];
+    private final StringBuilder pinBuffer = new StringBuilder(6);
+    private boolean bridgeAgentOnline;
+    private boolean bridgePaired;
+    private boolean bridgeSubmittingPin;
+    private String bridgeErrorCode;
+    private final Listener menuListener;
     private final LinearLayout specialKeys;
     private final LinearLayout specialKeysContent;
     private final LinearLayout functionKeysContent;
@@ -165,6 +192,7 @@ public final class StreamKeyboardMenu extends ViewGroup {
 
     public StreamKeyboardMenu(Context context, Listener listener) {
         super(context);
+        this.menuListener = listener;
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         surfaceColor = ContextCompat.getColor(context, R.color.velvet_keyboard_surface);
         controlColor = ContextCompat.getColor(context, R.color.velvet_keyboard_control);
@@ -228,6 +256,17 @@ public final class StreamKeyboardMenu extends ViewGroup {
                 specialChevron);
         LinearLayout.LayoutParams specialParams = (LinearLayout.LayoutParams) specialDisclosure.getLayoutParams();
         specialParams.bottomMargin = dp(4);
+
+        appsChevron = createChevron();
+        appsDisclosure = addDisclosureRow(
+                shortcuts,
+                context.getString(R.string.bridge_menu_apps),
+                R.drawable.ic_velvet_apps,
+                null,
+                appsChevron);
+        LinearLayout.LayoutParams appsDisclosureParams = (LinearLayout.LayoutParams) appsDisclosure.getLayoutParams();
+        appsDisclosureParams.bottomMargin = dp(4);
+        appsDisclosure.setVisibility(GONE);
 
         settingsChevron = createChevron();
         settingsDisclosure = addDisclosureRow(
@@ -461,6 +500,182 @@ public final class StreamKeyboardMenu extends ViewGroup {
             listener.onSpectatorPictureInPicture();
         });
 
+        spectatorAppsChevron = createChevron();
+        spectatorAppsDisclosure = addDisclosureRow(
+                spectatorPanel,
+                context.getString(R.string.bridge_menu_apps),
+                R.drawable.ic_velvet_apps,
+                null,
+                spectatorAppsChevron);
+        ((LinearLayout.LayoutParams) spectatorAppsDisclosure.getLayoutParams()).topMargin = dp(4);
+        spectatorAppsDisclosure.setVisibility(GONE);
+
+        // Sub-panel: Apps (inline 6-digit PIN pairing OR YouTube / Spotify / YT Music list)
+        appsPanel = addPanel();
+        appsPanel.setVisibility(GONE);
+        ImageView appsBackChevron = createChevron();
+        appsBackChevron.setRotation(180);
+        appsBack = addDisclosureRow(appsPanel, context.getString(R.string.bridge_menu_apps),
+                R.drawable.ic_velvet_apps, null, appsBackChevron);
+        appsBack.setContentDescription(context.getString(R.string.bridge_back_to_menu));
+        appsBack.setOnClickListener(view -> setActiveSubPanel(null));
+        appsBack.setVisibility(GONE);
+
+        appsDisclosure.setOnClickListener(view -> toggleAppsSubPanel());
+        spectatorAppsDisclosure.setOnClickListener(view -> toggleAppsSubPanel());
+
+        // Pairing view inside the floating menu
+        appsPairingContent = new LinearLayout(context);
+        appsPairingContent.setOrientation(LinearLayout.VERTICAL);
+        appsPairingContent.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        TextView pairTitle = label(13.5f, textColor);
+        pairTitle.setTypeface(mediumTypeface);
+        pairTitle.setText(R.string.bridge_pair_title);
+        pairTitle.setGravity(Gravity.CENTER);
+        appsPairingContent.addView(pairTitle);
+
+        TextView pairSub = label(11f, secondaryTextColor);
+        pairSub.setText(R.string.bridge_pair_subtitle);
+        pairSub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams pairSubParams = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        pairSubParams.topMargin = dp(2);
+        appsPairingContent.addView(pairSub, pairSubParams);
+
+        LinearLayout pinRow = new LinearLayout(context);
+        pinRow.setOrientation(LinearLayout.HORIZONTAL);
+        pinRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams pinRowParams = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        pinRowParams.topMargin = dp(8);
+        for (int i = 0; i < 6; i++) {
+            TextView box = label(15f, textColor);
+            box.setTypeface(monoBoldTypeface);
+            box.setGravity(Gravity.CENTER);
+            box.setText("_");
+            box.setBackground(shape(keycapBgColor, tileOutlineColor, 8));
+            LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
+            if (i < 5) {
+                boxParams.setMarginEnd(dp(4));
+            }
+            pinBoxes[i] = box;
+            pinRow.addView(box, boxParams);
+        }
+        appsPairingContent.addView(pinRow, pinRowParams);
+
+        pinStatusText = label(11f, activeDotColor);
+        pinStatusText.setGravity(Gravity.CENTER);
+        pinStatusText.setVisibility(GONE);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(4);
+        appsPairingContent.addView(pinStatusText, statusParams);
+
+        // Compact 3x4 keypad inside the floating window
+        String[][] padRows = {
+                {"1", "2", "3"},
+                {"4", "5", "6"},
+                {"7", "8", "9"},
+                {"⌫", "0", "✓"}
+        };
+        for (String[] rowKeys : padRows) {
+            LinearLayout keypadRow = createGridRow();
+            LinearLayout.LayoutParams kpRowParams = new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            kpRowParams.topMargin = dp(5);
+            for (int c = 0; c < 3; c++) {
+                final String key = rowKeys[c];
+                TextView keyBtn = label(14f, "✓".equals(key) ? CHIP_TEXT_COLOR : textColor);
+                keyBtn.setTypeface(monoBoldTypeface);
+                keyBtn.setGravity(Gravity.CENTER);
+                keyBtn.setMinimumHeight(dp(40));
+                keyBtn.setText(key);
+                keyBtn.setFocusable(false);
+                if ("⌫".equals(key)) {
+                    keyBtn.setContentDescription(context.getString(R.string.bridge_pair_backspace));
+                } else if ("✓".equals(key)) {
+                    keyBtn.setContentDescription(context.getString(R.string.bridge_pair_confirm));
+                }
+                int bg = "✓".equals(key) ? selectedColor : tileColor;
+                int stroke = "✓".equals(key) ? selectedOutlineColor : tileOutlineColor;
+                keyBtn.setBackground(tileBackground(bg, stroke, 10));
+                keyBtn.setOnClickListener(view -> handlePinKey(key));
+                LinearLayout.LayoutParams kpParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                if (c < 2) {
+                    kpParams.setMarginEnd(dp(5));
+                }
+                keypadRow.addView(keyBtn, kpParams);
+            }
+            appsPairingContent.addView(keypadRow, kpRowParams);
+        }
+        appsPanel.addView(appsPairingContent, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        // Apps list view inside the floating menu
+        appsListContent = new LinearLayout(context);
+        appsListContent.setOrientation(LinearLayout.VERTICAL);
+        VelvetAppId[] appIds = VelvetAppId.values();
+        for (int i = 0; i < appIds.length; i++) {
+            final VelvetAppId appId = appIds[i];
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(targetSize);
+            row.setFocusable(false);
+            row.setPadding(dp(8), dp(6), dp(10), dp(6));
+            row.setBackground(selectableRowBackground(12));
+
+            FrameLayout badge = new FrameLayout(context);
+            badge.setBackground(shape(iconBgColor, Color.TRANSPARENT, 10));
+            ImageView icon = new ImageView(context);
+            icon.setImageResource(appId.iconRes);
+            badge.addView(icon, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+            row.addView(badge, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+            LinearLayout textCol = new LinearLayout(context);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            TextView title = label(13.5f, textColor);
+            title.setTypeface(mediumTypeface);
+            title.setText(appId.nameRes);
+            TextView sub = label(11f, secondaryTextColor);
+            sub.setMaxLines(1);
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+            sub.setText(R.string.bridge_app_status_installed);
+            textCol.addView(title);
+            textCol.addView(sub);
+            LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+            textParams.setMarginStart(dp(10));
+            row.addView(textCol, textParams);
+
+            View playingDot = new View(context);
+            playingDot.setBackground(shape(activeDotColor, Color.TRANSPARENT, 4));
+            playingDot.setVisibility(GONE);
+            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(7), dp(7));
+            dotParams.setMarginEnd(dp(6));
+            row.addView(playingDot, dotParams);
+
+            ImageView chevron = createChevron();
+            chevron.setAlpha(0.55f);
+            row.addView(chevron, new LinearLayout.LayoutParams(dp(14), dp(14)));
+
+            row.setOnClickListener(view -> {
+                closeMenus();
+                listener.onRemoteAppSelected(appId);
+            });
+
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            if (i < appIds.length - 1) {
+                rowParams.bottomMargin = dp(4);
+            }
+            appsListContent.addView(row, rowParams);
+            appSubtitles[i] = sub;
+            appPlayingDots[i] = playingDot;
+        }
+        appsListContent.setVisibility(GONE);
+        appsPanel.addView(appsListContent, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
         setTouchMode(TouchMode.TRACKPAD);
         setKeyboardInputMode(KeyboardInputMode.INSTANT);
         setScreenSettings(ScreenOrientation.LANDSCAPE, false);
@@ -564,6 +779,136 @@ public final class StreamKeyboardMenu extends ViewGroup {
         extrasLabel.setText(syncClipboard
                 ? R.string.stream_extras_summary_on
                 : R.string.stream_extras_summary_off);
+    }
+
+    public void setBridgeState(boolean agentOnline, boolean paired, String errorCode, boolean submittingPin) {
+        boolean becameOnline = !this.bridgeAgentOnline && agentOnline;
+        boolean becamePaired = !this.bridgePaired && paired;
+        this.bridgeAgentOnline = agentOnline;
+        this.bridgePaired = paired;
+        this.bridgeErrorCode = errorCode;
+        this.bridgeSubmittingPin = submittingPin;
+
+        int visibility = agentOnline ? VISIBLE : GONE;
+        appsDisclosure.setVisibility(visibility);
+        spectatorAppsDisclosure.setVisibility(visibility);
+
+        if (!agentOnline && activeSubPanel == appsPanel) {
+            setActiveSubPanel(null);
+        }
+
+        if (becamePaired || (becameOnline && paired)) {
+            pinBuffer.setLength(0);
+        }
+        if (errorCode != null && !errorCode.isEmpty()) {
+            pinBuffer.setLength(0);
+        }
+        updateAppsSubPanelContent();
+        requestLayout();
+    }
+
+    public void setBridgeApps(List<VelvetBridgeModels.RemoteAppInfo> apps) {
+        Map<VelvetAppId, VelvetBridgeModels.RemoteAppInfo> map = new HashMap<>();
+        if (apps != null) {
+            for (VelvetBridgeModels.RemoteAppInfo info : apps) {
+                if (info != null && info.appId != null) {
+                    map.put(info.appId, info);
+                }
+            }
+        }
+        VelvetAppId[] all = VelvetAppId.values();
+        for (int i = 0; i < all.length; i++) {
+            VelvetBridgeModels.RemoteAppInfo info = map.get(all[i]);
+            if (info == null) {
+                appSubtitles[i].setText(R.string.bridge_app_status_installed);
+                appPlayingDots[i].setVisibility(GONE);
+            } else if (!info.installed) {
+                appSubtitles[i].setText(R.string.bridge_app_status_not_installed);
+                appPlayingDots[i].setVisibility(GONE);
+            } else if (info.playing) {
+                appSubtitles[i].setText(R.string.bridge_app_status_playing);
+                appPlayingDots[i].setVisibility(VISIBLE);
+            } else if (info.running) {
+                appSubtitles[i].setText(R.string.bridge_app_status_running);
+                appPlayingDots[i].setVisibility(GONE);
+            } else {
+                appSubtitles[i].setText(R.string.bridge_app_status_installed);
+                appPlayingDots[i].setVisibility(GONE);
+            }
+        }
+    }
+
+    private void toggleAppsSubPanel() {
+        if (!bridgeAgentOnline) {
+            return;
+        }
+        if (activeSubPanel == appsPanel) {
+            setActiveSubPanel(null);
+        } else {
+            updateAppsSubPanelContent();
+            setActiveSubPanel(appsPanel);
+            if (bridgePaired) {
+                menuListener.onRefreshBridgeApps();
+            }
+        }
+    }
+
+    private void updateAppsSubPanelContent() {
+        appsPairingContent.setVisibility(bridgePaired ? GONE : VISIBLE);
+        appsListContent.setVisibility(bridgePaired ? VISIBLE : GONE);
+        for (int i = 0; i < 6; i++) {
+            if (i < pinBuffer.length()) {
+                pinBoxes[i].setText(String.valueOf(pinBuffer.charAt(i)));
+            } else {
+                pinBoxes[i].setText("_");
+            }
+        }
+        if (bridgeSubmittingPin) {
+            pinStatusText.setText(R.string.bridge_pair_submitting);
+            pinStatusText.setTextColor(secondaryTextColor);
+            pinStatusText.setVisibility(VISIBLE);
+        } else if ("too_many_attempts".equals(bridgeErrorCode)) {
+            pinStatusText.setText(R.string.bridge_pair_locked);
+            pinStatusText.setTextColor(activeDotColor);
+            pinStatusText.setVisibility(VISIBLE);
+        } else if (bridgeErrorCode != null && !bridgeErrorCode.isEmpty()) {
+            pinStatusText.setText(R.string.bridge_pair_invalid);
+            pinStatusText.setTextColor(activeDotColor);
+            pinStatusText.setVisibility(VISIBLE);
+        } else {
+            pinStatusText.setVisibility(GONE);
+        }
+    }
+
+    private void handlePinKey(String key) {
+        if (bridgeSubmittingPin) {
+            return;
+        }
+        bridgeErrorCode = null;
+        if ("⌫".equals(key)) {
+            if (pinBuffer.length() > 0) {
+                pinBuffer.deleteCharAt(pinBuffer.length() - 1);
+            }
+            updateAppsSubPanelContent();
+            return;
+        }
+        if ("✓".equals(key)) {
+            if (pinBuffer.length() == 6) {
+                bridgeSubmittingPin = true;
+                updateAppsSubPanelContent();
+                menuListener.onSubmitBridgePin(pinBuffer.toString());
+            }
+            return;
+        }
+        if (pinBuffer.length() < 6) {
+            pinBuffer.append(key);
+            updateAppsSubPanelContent();
+            if (pinBuffer.length() == 6) {
+                bridgeSubmittingPin = true;
+                updateAppsSubPanelContent();
+                menuListener.onSubmitBridgePin(pinBuffer.toString());
+            }
+        }
     }
 
     public void setShowFloatingKeyboardButton(boolean show) {
@@ -708,8 +1053,11 @@ public final class StreamKeyboardMenu extends ViewGroup {
         boolean hasSub = activeSubPanel != null;
         boolean sideBySide = hasSub && mainWidth + subWidth + gap <= safe.width();
         boolean settingsOnly = activeSubPanel == settingsPanel && !sideBySide;
-        shortcuts.setVisibility(settingsOnly || spectatorMode ? GONE : VISIBLE);
+        boolean appsOnly = activeSubPanel == appsPanel && !sideBySide;
+        shortcuts.setVisibility(settingsOnly || appsOnly || spectatorMode ? GONE : VISIBLE);
+        spectatorPanel.setVisibility(spectatorMode && !appsOnly ? VISIBLE : GONE);
         settingsBack.setVisibility(settingsOnly ? VISIBLE : GONE);
+        appsBack.setVisibility(appsOnly ? VISIBLE : GONE);
         boolean alignRight = handlePosition.centerX() > safe.centerX();
         panels.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         panels.setLayoutDirection(alignRight && sideBySide ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
@@ -720,10 +1068,13 @@ public final class StreamKeyboardMenu extends ViewGroup {
             subParams.width = sideBySide ? subWidth : mainWidth;
             subParams.leftMargin = sideBySide && !alignRight ? gap : 0;
             subParams.rightMargin = sideBySide && alignRight ? gap : 0;
-            subParams.topMargin = sideBySide || settingsOnly ? 0 : gap;
+            subParams.topMargin = sideBySide || settingsOnly || appsOnly ? 0 : gap;
         }
         specialChevron.setRotation(activeSubPanel == specialKeys ? (sideBySide && alignRight ? 180 : !sideBySide ? 90 : 0) : 0);
         settingsChevron.setRotation(activeSubPanel == settingsPanel ? (sideBySide && alignRight ? 180 : !sideBySide ? 90 : 0) : 0);
+        float appsRot = activeSubPanel == appsPanel ? (sideBySide && alignRight ? 180 : !sideBySide ? 90 : 0) : 0;
+        appsChevron.setRotation(appsRot);
+        spectatorAppsChevron.setRotation(appsRot);
 
         int width = sideBySide ? mainWidth + subWidth + gap : mainWidth;
         popup.measure(exact(width), MeasureSpec.makeMeasureSpec(safe.height(), MeasureSpec.AT_MOST));
@@ -1157,9 +1508,12 @@ public final class StreamKeyboardMenu extends ViewGroup {
             functionKeysContent.setVisibility(GONE);
         }
         settingsPanel.setVisibility(target == settingsPanel ? VISIBLE : GONE);
+        appsPanel.setVisibility(target == appsPanel ? VISIBLE : GONE);
         specialDisclosure.setSelected(target == specialKeys);
         settingsDisclosure.setSelected(target == settingsPanel);
-        if (target == null || target == settingsPanel) {
+        appsDisclosure.setSelected(target == appsPanel);
+        spectatorAppsDisclosure.setSelected(target == appsPanel);
+        if (target == null || target == settingsPanel || target == appsPanel) {
             popup.scrollTo(0, 0);
         }
         requestLayout();

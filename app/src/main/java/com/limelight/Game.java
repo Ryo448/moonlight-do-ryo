@@ -21,6 +21,9 @@ import com.limelight.binding.video.CrashListener;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.binding.video.PerfOverlayListener;
+import com.limelight.bridge.VelvetAppId;
+import com.limelight.bridge.VelvetBridgeClient;
+import com.limelight.bridge.VelvetBridgeModels;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.NvConnectionListener;
 import com.limelight.nvstream.StreamConfiguration;
@@ -43,6 +46,7 @@ import com.limelight.ui.StreamKeyboardPreviewBar;
 import com.limelight.ui.StreamView;
 import com.limelight.ui.StreamZoomController;
 import com.limelight.ui.TouchModeDialog;
+import com.limelight.ui.VelvetAppControllerOverlay;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
@@ -148,6 +152,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private KeyboardTranslator keyboardTranslator;
     private VirtualController virtualController;
     private StreamKeyboardMenu streamKeyboardMenu;
+    private VelvetAppControllerOverlay velvetAppControllerOverlay;
+    private VelvetBridgeClient velvetBridgeClient;
+    private String bridgeHost;
+    private int bridgePort;
+    private int bridgeHttpsPort;
+    private String bridgeHostUuid;
+    private boolean appControllerExpanded = false;
     private StreamKeyboardPreviewBar keyboardPreviewBar;
     private StreamZoomController streamZoomController;
     private LocalCursorView localCursorView;
@@ -495,6 +506,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         String host = Game.this.getIntent().getStringExtra(EXTRA_HOST);
         int port = Game.this.getIntent().getIntExtra(EXTRA_PORT, NvHTTP.DEFAULT_HTTP_PORT);
         int httpsPort = Game.this.getIntent().getIntExtra(EXTRA_HTTPS_PORT, 0); // 0 is treated as unknown
+        bridgeHost = host;
+        bridgePort = port;
+        bridgeHttpsPort = httpsPort;
+        bridgeHostUuid = Game.this.getIntent().getStringExtra(EXTRA_PC_UUID);
         int appId = Game.this.getIntent().getIntExtra(EXTRA_APP_ID, StreamConfiguration.INVALID_APP_ID);
         String uniqueId = Game.this.getIntent().getStringExtra(EXTRA_UNIQUEID);
         boolean appSupportsHdr = Game.this.getIntent().getBooleanExtra(EXTRA_APP_HDR, false);
@@ -982,6 +997,25 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             public void onSpectatorPictureInPicture() {
                 enterSpectatorPictureInPicture();
             }
+
+            @Override
+            public void onSubmitBridgePin(String pin) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.submitPin(pin);
+                }
+            }
+
+            @Override
+            public void onRefreshBridgeApps() {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.refreshApps();
+                }
+            }
+
+            @Override
+            public void onRemoteAppSelected(VelvetAppId appId) {
+                openRemoteAppController(appId);
+            }
         });
         streamKeyboardMenu.setTouchMode(prefConfig.touchMode, prefConfig.showHostCursor);
         streamKeyboardMenu.setKeyboardInputMode(prefConfig.keyboardInputMode);
@@ -995,11 +1029,170 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         rootOverlayContainer.addView(streamKeyboardMenu, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        setupVelvetBridge();
         setupKeyboardPreviewAndImeTracking();
         streamView.getHolder().addCallback(this);
     }
 
+    private void setupVelvetBridge() {
+        velvetAppControllerOverlay = new VelvetAppControllerOverlay(this, new VelvetAppControllerOverlay.Listener() {
+            @Override
+            public void onCommand(VelvetAppId appId, String command) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.sendMediaCommand(appId, command);
+                }
+            }
+
+            @Override
+            public void onCommand(VelvetAppId appId, String command, long value) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.sendMediaCommand(appId, command, value);
+                }
+            }
+
+            @Override
+            public void onCommand(VelvetAppId appId, String command, boolean value) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.sendMediaCommand(appId, command, value);
+                }
+            }
+
+            @Override
+            public void onWindowAction(VelvetAppId appId, String action) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.controlAppWindow(appId, action);
+                }
+            }
+
+            @Override
+            public void onOpenInstallPage(VelvetAppId appId) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.openInstallPage(appId);
+                }
+            }
+
+            @Override
+            public void onRecheckApps() {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.refreshApps();
+                }
+            }
+
+            @Override
+            public void onBrowse(VelvetAppId appId, String section) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.browse(appId, section);
+                }
+            }
+
+            @Override
+            public void onSearch(VelvetAppId appId, String query) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.search(appId, query);
+                }
+            }
+
+            @Override
+            public void onPlayItem(VelvetAppId appId, VelvetBridgeModels.MediaItem item) {
+                if (velvetBridgeClient != null && item != null) {
+                    velvetBridgeClient.playItem(appId, item.id, item.uri);
+                }
+            }
+
+            @Override
+            public void onExpandedChanged(boolean expanded) {
+                appControllerExpanded = expanded;
+                if (expanded) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR);
+                } else {
+                    setPreferredOrientationForCurrentDisplay();
+                }
+            }
+
+            @Override
+            public void onSearchFocusChanged(boolean focused) {
+                if (!spectatorMode && connected) {
+                    setInputGrabState(!focused);
+                }
+            }
+
+            @Override
+            public void onClosed() {
+                if (!spectatorMode && connected) {
+                    setInputGrabState(true);
+                }
+            }
+        });
+        velvetAppControllerOverlay.setTranslationZ(getResources().getDisplayMetrics().density * 4f);
+        rootOverlayContainer.addView(velvetAppControllerOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        velvetBridgeClient = new VelvetBridgeClient(this, new VelvetBridgeClient.Listener() {
+            @Override
+            public void onBridgeStatusChanged(VelvetBridgeModels.BridgeStatus status, boolean submittingPin) {
+                if (streamKeyboardMenu != null) {
+                    streamKeyboardMenu.setBridgeState(status.agentOnline, status.paired, status.lastError, submittingPin);
+                }
+                if (!status.agentOnline && velvetAppControllerOverlay != null && velvetAppControllerOverlay.getVisibility() == View.VISIBLE) {
+                    velvetAppControllerOverlay.dismiss();
+                }
+            }
+
+            @Override
+            public void onAppsUpdated(java.util.List<VelvetBridgeModels.RemoteAppInfo> apps) {
+                if (streamKeyboardMenu != null) {
+                    streamKeyboardMenu.setBridgeApps(apps);
+                }
+                if (velvetAppControllerOverlay != null && apps != null) {
+                    for (VelvetBridgeModels.RemoteAppInfo info : apps) {
+                        velvetAppControllerOverlay.updateAppInfo(info);
+                    }
+                }
+            }
+
+            @Override
+            public void onMediaStateUpdated(VelvetBridgeModels.MediaPlaybackState state, android.graphics.Bitmap artwork) {
+                if (velvetAppControllerOverlay != null) {
+                    velvetAppControllerOverlay.applyMediaState(state, artwork);
+                }
+            }
+
+            @Override
+            public void onAppItemsReceived(VelvetBridgeModels.AppItemsPayload payload) {
+                if (velvetAppControllerOverlay != null) {
+                    velvetAppControllerOverlay.showItems(payload);
+                }
+            }
+
+            @Override
+            public void onInstallPageOpened(VelvetAppId appId, boolean ok, String url) {
+                Toast.makeText(
+                        Game.this,
+                        ok ? R.string.bridge_install_opened_toast : R.string.bridge_install_failed_toast,
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        });
+    }
+
+    private void openRemoteAppController(VelvetAppId appId) {
+        if (velvetBridgeClient == null || velvetAppControllerOverlay == null || !velvetBridgeClient.isPaired()) {
+            return;
+        }
+        VelvetBridgeModels.RemoteAppInfo info = velvetBridgeClient.getAppInfo(appId);
+        VelvetBridgeModels.MediaPlaybackState media = velvetBridgeClient.getMediaState(appId);
+        android.graphics.Bitmap art = media != null ? velvetBridgeClient.getCachedArtwork(media.artworkHash) : null;
+        if (info != null && info.installed) {
+            velvetBridgeClient.launchApp(appId, true);
+        }
+        velvetAppControllerOverlay.showApp(appId, info, media, art);
+    }
+
     private void setPreferredOrientationForCurrentDisplay() {
+        if (appControllerExpanded) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR);
+            return;
+        }
         if (keyboardPortraitOverride ||
                 prefConfig.screenOrientation == PreferenceConfiguration.ScreenOrientation.PORTRAIT) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
@@ -1020,6 +1213,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // Set requested orientation for possible new screen size
         setPreferredOrientationForCurrentDisplay();
+        if (velvetAppControllerOverlay != null) {
+            velvetAppControllerOverlay.onParentConfigurationChanged();
+        }
         if (rootOverlayContainer != null) {
             ViewCompat.requestApplyInsets(rootOverlayContainer);
         }
@@ -1531,6 +1727,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         dismissKeyboardSettingsDialog();
         dismissScreenSettingsDialog();
         dismissExtrasSettingsDialog();
+        if (velvetBridgeClient != null) {
+            velvetBridgeClient.disconnect();
+        }
+        if (velvetAppControllerOverlay != null) {
+            velvetAppControllerOverlay.dismiss();
+        }
         if (streamViewport != null && streamViewportLayoutListener != null) {
             streamViewport.removeOnLayoutChangeListener(streamViewportLayoutListener);
             streamViewportLayoutListener = null;
@@ -1574,6 +1776,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void onBackPressed() {
+        if (velvetAppControllerOverlay != null && velvetAppControllerOverlay.handleBackPressed()) {
+            return;
+        }
         if (streamKeyboardMenu == null || !streamKeyboardMenu.closeMenus()) {
             super.onBackPressed();
         }
@@ -3815,6 +4020,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         microphoneError = 0;
         remoteMicrophone.bindConnection(null, null, false, 0);
         updateMicrophoneCapture();
+        if (velvetBridgeClient != null) {
+            velvetBridgeClient.disconnect();
+        }
+        if (velvetAppControllerOverlay != null) {
+            velvetAppControllerOverlay.dismiss();
+        }
         hideStreamKeyboardMenu();
         disableLocalCursorMode();
         cancelActiveNativeTouches(false);
@@ -4029,6 +4240,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 syncHostClipboardMode();
                 if (!isHidingOverlays) {
                     streamKeyboardMenu.setVisibility(View.VISIBLE);
+                }
+                if (velvetBridgeClient != null && bridgeHost != null) {
+                    velvetBridgeClient.connect(bridgeHost, bridgePort, bridgeHttpsPort, bridgeHostUuid);
                 }
                 updatePipAutoEnter();
 
