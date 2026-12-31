@@ -1374,6 +1374,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         Request req = new Request.Builder()
                 .url(url)
                 .header("User-Agent", "Mozilla/5.0")
+                .header("Accept", "image/jpeg, image/png, image/webp")
                 .build();
         imageClient.newCall(req).enqueue(new Callback() {
             @Override
