@@ -95,4 +95,6 @@
     <string name="bridge_yt_no_recent_searches">Digite para pesquisar vídeos no YouTube.</string>
     <string name="bridge_yt_cd_video_fullscreen">Tela cheia</string>
     <string name="bridge_yt_cd_video_exit_fullscreen">Sair da tela cheia</string>
+    <string name="bridge_yt_cd_quality">Qualidade do vídeo</string>
+    <string name="bridge_yt_quality_title">Qualidade</string>
 </resources>

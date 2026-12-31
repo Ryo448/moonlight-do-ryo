@@ -1131,6 +1131,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void onVideoKeyframeRequest(VelvetAppId appId) {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.requestVideoKeyframe(appId);
+                }
+            }
+
+            @Override
             public void onEnterYouTubePip(android.graphics.Bitmap lastVideoFrame) {
                 if (velvetAppControllerOverlay != null) {
                     velvetAppControllerOverlay.dismissForPip();
@@ -1139,7 +1146,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     VelvetBridgeModels.MediaPlaybackState media = velvetBridgeClient.getMediaState(VelvetAppId.YOUTUBE);
                     android.graphics.Bitmap art = media != null ? velvetBridgeClient.getCachedArtwork(media.artworkHash) : null;
                     velvetYouTubePipOverlay.show(media, art, lastVideoFrame);
-                    velvetBridgeClient.subscribeVideo(VelvetAppId.YOUTUBE, 480, 14);
+                    velvetBridgeClient.subscribeVideo(VelvetAppId.YOUTUBE, 1280, 60);
                 }
                 appControllerExpanded = false;
                 youtubeOverlayOpen = false;
@@ -1216,6 +1223,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     velvetBridgeClient.unsubscribeVideo();
                 }
             }
+
+            @Override
+            public void onKeyframeRequested() {
+                if (velvetBridgeClient != null) {
+                    velvetBridgeClient.requestVideoKeyframe(VelvetAppId.YOUTUBE);
+                }
+            }
         });
         velvetYouTubePipOverlay.setTranslationZ(getResources().getDisplayMetrics().density * 5f);
         FrameLayout.LayoutParams pipLp = new FrameLayout.LayoutParams(
@@ -1284,6 +1298,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
                 if (velvetYouTubePipOverlay != null && velvetYouTubePipOverlay.isShowing() && appId == VelvetAppId.YOUTUBE) {
                     velvetYouTubePipOverlay.applyVideoFrame(frame);
+                }
+            }
+
+            @Override
+            public void onVideoH264Received(VelvetAppId appId, byte[] packet, int offset, int length, int width, int height, boolean keyFrame) {
+                if (velvetAppControllerOverlay != null) {
+                    velvetAppControllerOverlay.applyVideoH264(appId, packet, offset, length, width, height, keyFrame);
+                }
+                if (velvetYouTubePipOverlay != null && velvetYouTubePipOverlay.isShowing() && appId == VelvetAppId.YOUTUBE) {
+                    velvetYouTubePipOverlay.applyH264Packet(packet, offset, length, width, height, keyFrame);
                 }
             }
         });

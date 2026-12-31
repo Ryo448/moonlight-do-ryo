@@ -73,6 +73,7 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         void onPlayItem(VelvetAppId appId, VelvetBridgeModels.MediaItem item);
         void onVideoSubscribe(VelvetAppId appId, int maxWidth, int fps);
         void onVideoUnsubscribe();
+        void onVideoKeyframeRequest(VelvetAppId appId);
         void onEnterYouTubePip(Bitmap lastVideoFrame);
         void onYouTubeVisibilityChanged(boolean visible);
         void onExpandedChanged(boolean expanded);
@@ -761,6 +762,13 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
             }
 
             @Override
+            public void onCommand(String command, String value) {
+                if (currentAppId != null) {
+                    listener.onCommand(currentAppId, command, value);
+                }
+            }
+
+            @Override
             public void onWindowToggle() {
                 if (currentAppId != null) {
                     boolean visible = currentAppInfo != null && currentAppInfo.windowVisible;
@@ -816,6 +824,13 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
                     videoSubscribed = false;
                     subscribedVideoApp = null;
                     listener.onVideoUnsubscribe();
+                }
+            }
+
+            @Override
+            public void onKeyframeRequested() {
+                if (currentAppId == VelvetAppId.YOUTUBE) {
+                    listener.onVideoKeyframeRequest(VelvetAppId.YOUTUBE);
                 }
             }
 
@@ -991,6 +1006,12 @@ public final class VelvetAppControllerOverlay extends FrameLayout {
         hasLiveVideoFrame = true;
         videoFrameView.setImageBitmap(frame);
         videoFrameView.setVisibility(VISIBLE);
+    }
+
+    public void applyVideoH264(VelvetAppId appId, byte[] packet, int offset, int length, int width, int height, boolean keyFrame) {
+        if (appId == VelvetAppId.YOUTUBE && getVisibility() == VISIBLE && isUsingYouTubeView()) {
+            youtubeView.applyH264Packet(packet, offset, length, width, height, keyFrame);
+        }
     }
 
     public void applyMediaState(VelvetBridgeModels.MediaPlaybackState state, Bitmap artwork) {

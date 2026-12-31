@@ -16,9 +16,14 @@ public final class VelvetBridgeProtocol {
     private VelvetBridgeProtocol() {
     }
 
+    public static boolean isH264VideoPacket(int firstByte) {
+        return (firstByte & 0x10) != 0;
+    }
+
     public static VelvetAppId appIdFromVideoCode(int code) {
-        if (code == 1) return VelvetAppId.YOUTUBE;
-        if (code == 2) return VelvetAppId.YOUTUBE_MUSIC;
+        int logical = code & 0x0F;
+        if (logical == 1) return VelvetAppId.YOUTUBE;
+        if (logical == 2) return VelvetAppId.YOUTUBE_MUSIC;
         return null;
     }
 
@@ -188,6 +193,17 @@ public final class VelvetBridgeProtocol {
         return "{\"type\":\"video.unsubscribe\"}";
     }
 
+    public static String buildVideoKeyframeMessage(VelvetAppId appId) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("type", "video.keyframe");
+            obj.put("appId", appId != null ? appId.id : "");
+            return obj.toString();
+        } catch (JSONException e) {
+            return "{\"type\":\"video.keyframe\"}";
+        }
+    }
+
     private static String buildSimpleAppMessage(String type, VelvetAppId appId) {
         try {
             JSONObject obj = new JSONObject();
@@ -258,7 +274,8 @@ public final class VelvetBridgeProtocol {
                 root.optBoolean("disliked", false),
                 root.optBoolean("subscribed", false),
                 root.has("channelAvatarUrl") && !root.isNull("channelAvatarUrl") ? root.optString("channelAvatarUrl", null) : null,
-                root.has("accountAvatarUrl") && !root.isNull("accountAvatarUrl") ? root.optString("accountAvatarUrl", null) : null
+                root.has("accountAvatarUrl") && !root.isNull("accountAvatarUrl") ? root.optString("accountAvatarUrl", null) : null,
+                root.has("videoQuality") && !root.isNull("videoQuality") ? root.optString("videoQuality", null) : null
         );
     }
 

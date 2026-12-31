@@ -105,4 +105,26 @@ public class VelvetBridgeProtocolTest {
         assertEquals(1, payload.items.size());
         assertEquals("https://yt3.ggpht.com/ch2", payload.items.get(0).channelAvatarUrl);
     }
+
+    @Test
+    public void handlesH264HeaderAndVideoQuality() throws Exception {
+        assertTrue(VelvetBridgeProtocol.isH264VideoPacket(0x11));
+        assertTrue(VelvetBridgeProtocol.isH264VideoPacket(0x12));
+        assertFalse(VelvetBridgeProtocol.isH264VideoPacket(0x01));
+        assertEquals(VelvetAppId.YOUTUBE, VelvetBridgeProtocol.appIdFromVideoCode(0x11));
+        assertEquals(VelvetAppId.YOUTUBE_MUSIC, VelvetBridgeProtocol.appIdFromVideoCode(0x12));
+
+        JSONObject kf = new JSONObject(VelvetBridgeProtocol.buildVideoKeyframeMessage(VelvetAppId.YOUTUBE));
+        assertEquals("video.keyframe", kf.getString("type"));
+        assertEquals("youtube", kf.getString("appId"));
+
+        String mediaJson = "{\"type\":\"media.state\",\"appId\":\"youtube\",\"playbackState\":\"playing\","
+                + "\"title\":\"HD\",\"artist\":\"Ch\",\"album\":\"\",\"positionMs\":0,\"durationMs\":1000,"
+                + "\"playbackRate\":1.0,\"updatedAtMs\":1700000000000,\"shuffle\":false,\"repeat\":\"none\","
+                + "\"volume\":100,\"muted\":false,\"liked\":false,\"adPlaying\":false,\"canSkipAd\":false,"
+                + "\"videoQuality\":\"720p\"}";
+        VelvetBridgeModels.MediaPlaybackState state = VelvetBridgeProtocol.parseMediaState(new JSONObject(mediaJson));
+        assertNotNull(state);
+        assertEquals("720p", state.videoQuality);
+    }
 }

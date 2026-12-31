@@ -72,6 +72,7 @@ public final class VelvetBridgeModels {
         public final boolean subscribed;
         public final String channelAvatarUrl;
         public final String accountAvatarUrl;
+        public final String videoQuality;
 
         public MediaPlaybackState(VelvetAppId appId, String playbackState, String title, String artist,
                                   String album, long positionMs, long durationMs, double playbackRate,
@@ -82,7 +83,7 @@ public final class VelvetBridgeModels {
             this(appId, playbackState, title, artist, album, positionMs, durationMs, playbackRate,
                     updatedAtMs, shuffle, repeat, volume, muted, liked, adPlaying, canSkipAd,
                     artworkHash, artworkBase64, artworkUrl, videoMode, canSwitchVideoMode,
-                    false, false, null, null);
+                    false, false, null, null, null);
         }
 
         public MediaPlaybackState(VelvetAppId appId, String playbackState, String title, String artist,
@@ -93,6 +94,21 @@ public final class VelvetBridgeModels {
                                   String videoMode, boolean canSwitchVideoMode,
                                   boolean disliked, boolean subscribed,
                                   String channelAvatarUrl, String accountAvatarUrl) {
+            this(appId, playbackState, title, artist, album, positionMs, durationMs, playbackRate,
+                    updatedAtMs, shuffle, repeat, volume, muted, liked, adPlaying, canSkipAd,
+                    artworkHash, artworkBase64, artworkUrl, videoMode, canSwitchVideoMode,
+                    disliked, subscribed, channelAvatarUrl, accountAvatarUrl, null);
+        }
+
+        public MediaPlaybackState(VelvetAppId appId, String playbackState, String title, String artist,
+                                  String album, long positionMs, long durationMs, double playbackRate,
+                                  long updatedAtMs, boolean shuffle, String repeat, int volume, boolean muted,
+                                  boolean liked, boolean adPlaying, boolean canSkipAd,
+                                  String artworkHash, String artworkBase64, String artworkUrl,
+                                  String videoMode, boolean canSwitchVideoMode,
+                                  boolean disliked, boolean subscribed,
+                                  String channelAvatarUrl, String accountAvatarUrl,
+                                  String videoQuality) {
             this.appId = appId;
             this.playbackState = playbackState != null ? playbackState : "stopped";
             this.title = title != null ? title : "";
@@ -118,6 +134,7 @@ public final class VelvetBridgeModels {
             this.subscribed = subscribed;
             this.channelAvatarUrl = channelAvatarUrl;
             this.accountAvatarUrl = accountAvatarUrl;
+            this.videoQuality = (videoQuality != null && !videoQuality.isEmpty()) ? videoQuality : "1080p";
         }
 
         public boolean isPlaying() {

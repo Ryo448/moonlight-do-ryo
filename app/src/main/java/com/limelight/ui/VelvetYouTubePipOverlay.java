@@ -49,6 +49,7 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
         void onCommand(VelvetAppId appId, String command);
         void onReopenYouTube();
         void onDismissPip();
+        void onKeyframeRequested();
     }
 
     private static final int YT_RED = 0xFFFF0033;
@@ -69,6 +70,7 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
 
     private final ImageView artworkView;
     private final ImageView videoFrameView;
+    private final VelvetH264VideoView h264View;
     private final View progressTrack;
     private final View progressFill;
     private final FrameLayout controlsOverlay;
@@ -152,6 +154,23 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
         videoFrameView.setBackgroundColor(Color.BLACK);
         videoFrameView.setVisibility(GONE);
         addView(videoFrameView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        h264View = new VelvetH264VideoView(context, VelvetH264VideoView.ScaleMode.CENTER_CROP, new VelvetH264VideoView.Listener() {
+            @Override
+            public void onFirstFrameRendered() {
+                videoFrameView.setVisibility(GONE);
+                artworkView.setVisibility(INVISIBLE);
+            }
+
+            @Override
+            public void onSurfaceReady() {
+                if (showing && VelvetYouTubePipOverlay.this.listener != null) {
+                    VelvetYouTubePipOverlay.this.listener.onKeyframeRequested();
+                }
+            }
+        });
+        h264View.setVisibility(GONE);
+        addView(h264View, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // Controls overlay (toggled on tap)
         controlsOverlay = new FrameLayout(context);
@@ -276,6 +295,8 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
         } else {
             videoFrameView.setVisibility(GONE);
         }
+        artworkView.setVisibility(VISIBLE);
+        h264View.setVisibility(VISIBLE);
         applyMediaState(state, artwork);
         setControlsVisible(false);
         setVisibility(VISIBLE);
@@ -294,10 +315,23 @@ public final class VelvetYouTubePipOverlay extends FrameLayout {
 
     public void dismiss() {
         showing = false;
+        h264View.releaseDecoder();
+        h264View.setVisibility(GONE);
+        artworkView.setVisibility(VISIBLE);
         handler.removeCallbacks(hideControlsRunnable);
         handler.removeCallbacks(tickRunnable);
         setControlsVisible(false);
         setVisibility(GONE);
+    }
+
+    public void applyH264Packet(byte[] packet, int offset, int length, int width, int height, boolean keyFrame) {
+        if (!showing) {
+            return;
+        }
+        if (h264View.getVisibility() != VISIBLE) {
+            h264View.setVisibility(VISIBLE);
+        }
+        h264View.feedPacket(packet, offset, length, width, height, keyFrame);
     }
 
     public void applyVideoFrame(Bitmap frame) {

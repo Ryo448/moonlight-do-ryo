@@ -63,6 +63,7 @@ public final class VelvetYouTubeView extends FrameLayout {
     public interface Host {
         void onCommand(String command);
         void onCommand(String command, long value);
+        void onCommand(String command, String value);
         void onWindowToggle();
         void onExpandToggle();
         void onClose();
@@ -71,6 +72,7 @@ public final class VelvetYouTubeView extends FrameLayout {
         void onPlayItem(VelvetBridgeModels.MediaItem item);
         void onSearchFocusChanged(boolean focused);
         void onVideoSubscriptionNeeded(boolean needed, int maxWidth, int fps);
+        void onKeyframeRequested();
         void onEnterStreamPip(Bitmap lastFrame);
         void onVideoFullscreenChanged(boolean fullscreen);
     }
@@ -117,6 +119,7 @@ public final class VelvetYouTubeView extends FrameLayout {
             R.string.bridge_yt_filter_recent,
             R.string.bridge_yt_filter_live
     };
+    private static final String[] QUALITY_OPTIONS = {"1080p", "720p", "480p", "360p"};
 
     private final Host host;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -170,6 +173,7 @@ public final class VelvetYouTubeView extends FrameLayout {
     private final DraggableMiniPlayer miniPlayerCard;
     private final ImageView miniArtworkView;
     private final ImageView miniVideoFrameView;
+    private final VelvetH264VideoView miniH264View;
     private final View miniProgressFill;
     private final ImageButton miniPlayPauseBtn;
 
@@ -190,6 +194,7 @@ public final class VelvetYouTubeView extends FrameLayout {
     private final FrameLayout watchVideoBox;
     private final ImageView watchArtworkView;
     private final ImageView watchVideoFrameView;
+    private final VelvetH264VideoView watchH264View;
     private final View watchThinProgressContainer;
     private final View watchThinProgressFill;
     private final TextView doubleTapFeedbackPill;
@@ -200,6 +205,9 @@ public final class VelvetYouTubeView extends FrameLayout {
     private final ImageButton watchPlayPauseBtn;
     private final Button watchSkipAdBtn;
     private final TextView watchTimeText;
+    private final ImageButton watchQualityBtn;
+    private final LinearLayout watchQualityMenu;
+    private final TextView[] qualityOptionViews = new TextView[QUALITY_OPTIONS.length];
     private final ImageButton watchFullscreenBtn;
     private final SeekBar watchSeekBar;
 
@@ -237,6 +245,7 @@ public final class VelvetYouTubeView extends FrameLayout {
     private boolean watchSwipingDown;
     private boolean watchSwipingUp;
     private boolean videoFullscreen;
+    private String currentVideoQuality = "1080p";
     private float watchDownX;
     private float watchDownY;
     private boolean miniplayerDismissed;
@@ -602,6 +611,23 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchVideoFrameView.setVisibility(GONE);
         watchVideoBox.addView(watchVideoFrameView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        watchH264View = new VelvetH264VideoView(context, VelvetH264VideoView.ScaleMode.FIT_CENTER, new VelvetH264VideoView.Listener() {
+            @Override
+            public void onFirstFrameRendered() {
+                watchVideoFrameView.setVisibility(GONE);
+                watchArtworkView.setVisibility(INVISIBLE);
+            }
+
+            @Override
+            public void onSurfaceReady() {
+                if (getVisibility() == VISIBLE && currentScreen == Screen.WATCH) {
+                    VelvetYouTubeView.this.host.onKeyframeRequested();
+                }
+            }
+        });
+        watchH264View.setVisibility(GONE);
+        watchVideoBox.addView(watchH264View, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
         doubleTapFeedbackPill = makeText(14f, Color.WHITE, true);
         doubleTapFeedbackPill.setBackground(roundedShape(0xBB000000, Color.TRANSPARENT, 999));
         doubleTapFeedbackPill.setPadding(dp(14), dp(7), dp(14), dp(7));
@@ -707,6 +733,11 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchTimeText.setText("0:00 / 0:00");
         timeAndPipRow.addView(watchTimeText, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
+        // Quality selector icon (synced across all Moonlight viewers)
+        watchQualityBtn = makeIconButton(R.drawable.ic_velvet_settings, R.string.bridge_yt_cd_quality, Color.WHITE);
+        watchQualityBtn.setOnClickListener(v -> toggleQualityMenu());
+        timeAndPipRow.addView(watchQualityBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
         // PiP over Stream button
         ImageButton pipBtn = makeIconButton(R.drawable.ic_velvet_pip, R.string.bridge_yt_cd_pip, Color.WHITE);
         pipBtn.setOnClickListener(v -> {
@@ -756,6 +787,37 @@ public final class VelvetYouTubeView extends FrameLayout {
         });
         watchBottomArea.addView(watchSeekBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         watchControlsOverlay.addView(watchBottomArea, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+
+        // Floating quality selector popup above the controls bar (corner of video)
+        watchQualityMenu = new LinearLayout(context);
+        watchQualityMenu.setOrientation(LinearLayout.VERTICAL);
+        watchQualityMenu.setBackground(roundedShape(0xEE181818, 0x33FFFFFF, 12));
+        watchQualityMenu.setPadding(dp(4), dp(6), dp(4), dp(6));
+        watchQualityMenu.setVisibility(GONE);
+        TextView qHeader = makeText(11f, YT_TEXT_SEC, true);
+        qHeader.setText(R.string.bridge_yt_quality_title);
+        qHeader.setPadding(dp(12), dp(2), dp(12), dp(4));
+        watchQualityMenu.addView(qHeader);
+        for (int i = 0; i < QUALITY_OPTIONS.length; i++) {
+            final String q = QUALITY_OPTIONS[i];
+            TextView opt = makeText(13.5f, YT_TEXT, true);
+            opt.setPadding(dp(12), dp(7), dp(14), dp(7));
+            opt.setBackground(new RippleDrawable(ColorStateList.valueOf(YT_RIPPLE), null, roundedShape(Color.WHITE, Color.TRANSPARENT, 8)));
+            opt.setOnClickListener(v -> {
+                currentVideoQuality = q;
+                updateQualityMenuStyles();
+                watchQualityMenu.setVisibility(GONE);
+                VelvetYouTubeView.this.host.onCommand("set_video_quality", q);
+                scheduleControlsAutoHide();
+            });
+            qualityOptionViews[i] = opt;
+            watchQualityMenu.addView(opt, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
+        updateQualityMenuStyles();
+        LayoutParams qmLp = new LayoutParams(dp(124), LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        qmLp.setMargins(0, 0, dp(10), dp(58));
+        watchControlsOverlay.addView(watchQualityMenu, qmLp);
+
         watchVideoBox.addView(watchControlsOverlay, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // Gesture detector for single-tap controls toggle + double-tap -10s/+10s seek + fast swipe down
@@ -981,6 +1043,23 @@ public final class VelvetYouTubeView extends FrameLayout {
         miniVideoFrameView.setVisibility(GONE);
         miniPlayerCard.addView(miniVideoFrameView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        miniH264View = new VelvetH264VideoView(context, VelvetH264VideoView.ScaleMode.CENTER_CROP, new VelvetH264VideoView.Listener() {
+            @Override
+            public void onFirstFrameRendered() {
+                miniVideoFrameView.setVisibility(GONE);
+                miniArtworkView.setVisibility(INVISIBLE);
+            }
+
+            @Override
+            public void onSurfaceReady() {
+                if (getVisibility() == VISIBLE && miniPlayerCard.getVisibility() == VISIBLE) {
+                    VelvetYouTubeView.this.host.onKeyframeRequested();
+                }
+            }
+        });
+        miniH264View.setVisibility(GONE);
+        miniPlayerCard.addView(miniH264View, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
         miniPlayPauseBtn = makeIconButton(R.drawable.ic_velvet_play, R.string.bridge_cd_play, Color.WHITE);
         miniPlayPauseBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
         miniPlayPauseBtn.setBackground(new RippleDrawable(
@@ -1063,6 +1142,10 @@ public final class VelvetYouTubeView extends FrameLayout {
         handler.removeCallbacks(hideDoubleTapFeedbackRunnable);
         handler.removeCallbacks(homeEmptyRetryRunnable);
         handler.removeCallbacks(queueReloadAfterPlayRunnable);
+        watchH264View.releaseDecoder();
+        miniH264View.releaseDecoder();
+        watchArtworkView.setVisibility(VISIBLE);
+        miniArtworkView.setVisibility(VISIBLE);
         resetWatchDragTransform();
         if (videoFullscreen) {
             clearVideoFullscreenState();
@@ -1141,6 +1224,41 @@ public final class VelvetYouTubeView extends FrameLayout {
         }
     }
 
+    public void applyH264Packet(byte[] packet, int offset, int length, int width, int height, boolean keyFrame) {
+        if (currentScreen == Screen.WATCH) {
+            if (watchH264View.getVisibility() != VISIBLE) {
+                watchH264View.setVisibility(VISIBLE);
+            }
+            watchH264View.feedPacket(packet, offset, length, width, height, keyFrame);
+        } else if (miniPlayerCard.getVisibility() == VISIBLE) {
+            if (miniH264View.getVisibility() != VISIBLE) {
+                miniH264View.setVisibility(VISIBLE);
+            }
+            miniH264View.feedPacket(packet, offset, length, width, height, keyFrame);
+        }
+    }
+
+    private void toggleQualityMenu() {
+        boolean show = watchQualityMenu.getVisibility() != VISIBLE;
+        if (show) {
+            updateQualityMenuStyles();
+            watchQualityMenu.setVisibility(VISIBLE);
+            handler.removeCallbacks(hideControlsRunnable);
+        } else {
+            watchQualityMenu.setVisibility(GONE);
+            scheduleControlsAutoHide();
+        }
+    }
+
+    private void updateQualityMenuStyles() {
+        for (int i = 0; i < QUALITY_OPTIONS.length; i++) {
+            String q = QUALITY_OPTIONS[i];
+            boolean selected = q.equalsIgnoreCase(currentVideoQuality);
+            qualityOptionViews[i].setText(selected ? ("●  " + q) : ("    " + q));
+            qualityOptionViews[i].setTextColor(selected ? YT_RED : YT_TEXT);
+        }
+    }
+
     public void applyMediaState(VelvetBridgeModels.MediaPlaybackState state, Bitmap artwork) {
         if (state == null) return;
         currentMedia = state;
@@ -1197,6 +1315,11 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchLikeBtn.setColorFilter(state.liked ? YT_RED : YT_TEXT);
         watchDislikeBtn.setColorFilter(state.disliked ? YT_RED : YT_TEXT);
         watchSkipAdBtn.setVisibility(state.canSkipAd ? VISIBLE : GONE);
+
+        if (state.videoQuality != null && !state.videoQuality.isEmpty()) {
+            currentVideoQuality = state.videoQuality;
+            updateQualityMenuStyles();
+        }
 
         // Artwork fallback
         if (artwork != null) {
@@ -1354,12 +1477,21 @@ public final class VelvetYouTubeView extends FrameLayout {
         updateMiniPlayerVisibility();
 
         if (screen == Screen.WATCH) {
+            miniH264View.releaseDecoder();
+            miniH264View.setVisibility(GONE);
+            miniArtworkView.setVisibility(VISIBLE);
+            watchH264View.setVisibility(VISIBLE);
             int w = lastViewportW > 0 ? lastViewportW : (getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels);
             int h = lastViewportH > 0 ? lastViewportH : (getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels);
             boolean landscape = w > h;
             lastSplitLandscape = landscape;
             reparentWatchViews(landscape);
             updateWatchVideoBoxDimensions(w, h, landscape);
+            host.onKeyframeRequested();
+        } else {
+            watchH264View.releaseDecoder();
+            watchH264View.setVisibility(GONE);
+            watchArtworkView.setVisibility(VISIBLE);
         }
 
         syncVideoSubscription();
@@ -1528,6 +1660,9 @@ public final class VelvetYouTubeView extends FrameLayout {
         watchControlsVisible = visible;
         watchControlsOverlay.setVisibility(visible ? VISIBLE : GONE);
         watchThinProgressContainer.setVisibility(visible ? GONE : VISIBLE);
+        if (!visible) {
+            watchQualityMenu.setVisibility(GONE);
+        }
         handler.removeCallbacks(hideControlsRunnable);
         if (visible) {
             scheduleControlsAutoHide();
@@ -1626,11 +1761,17 @@ public final class VelvetYouTubeView extends FrameLayout {
         boolean show = onBrowseScreen && hasActive && !miniplayerDismissed;
         miniPlayerCard.setVisibility(show ? VISIBLE : GONE);
         if (show) {
+            miniH264View.setVisibility(VISIBLE);
             if (lastVideoBitmap != null) {
                 miniVideoFrameView.setImageBitmap(lastVideoBitmap);
                 miniVideoFrameView.setVisibility(VISIBLE);
             }
             post(() -> clampOrPlaceMiniPlayer(getWidth(), getHeight()));
+            host.onKeyframeRequested();
+        } else {
+            miniH264View.releaseDecoder();
+            miniH264View.setVisibility(GONE);
+            miniArtworkView.setVisibility(VISIBLE);
         }
     }
 
@@ -1657,8 +1798,8 @@ public final class VelvetYouTubeView extends FrameLayout {
     private void syncVideoSubscription() {
         boolean isVisible = getVisibility() == VISIBLE;
         if (isVisible && currentScreen == Screen.WATCH) {
-            int maxW = (expanded || videoFullscreen) ? 720 : 540;
-            int fps = (expanded || videoFullscreen) ? 15 : 12;
+            int maxW = 1920;
+            int fps = 60;
             if (!videoSubscribedState || videoSubscribedMaxW != maxW || videoSubscribedFps != fps) {
                 videoSubscribedState = true;
                 videoSubscribedMaxW = maxW;
@@ -1666,8 +1807,8 @@ public final class VelvetYouTubeView extends FrameLayout {
                 host.onVideoSubscriptionNeeded(true, maxW, fps);
             }
         } else if (isVisible && miniPlayerCard.getVisibility() == VISIBLE) {
-            int maxW = 420;
-            int fps = 12;
+            int maxW = 854;
+            int fps = 30;
             if (!videoSubscribedState || videoSubscribedMaxW != maxW || videoSubscribedFps != fps) {
                 videoSubscribedState = true;
                 videoSubscribedMaxW = maxW;

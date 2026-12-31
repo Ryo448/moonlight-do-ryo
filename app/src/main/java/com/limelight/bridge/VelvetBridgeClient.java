@@ -46,6 +46,7 @@ public final class VelvetBridgeClient {
         void onAppItemsReceived(VelvetBridgeModels.AppItemsPayload payload);
         void onInstallPageOpened(VelvetAppId appId, boolean ok, String url);
         void onVideoFrameReceived(VelvetAppId appId, Bitmap frame);
+        void onVideoH264Received(VelvetAppId appId, byte[] packet, int offset, int length, int width, int height, boolean keyFrame);
     }
 
     private final Context appContext;
@@ -244,6 +245,12 @@ public final class VelvetBridgeClient {
             subscribedVideoApp = null;
             latestVideoFrame.set(null);
             send(VelvetBridgeProtocol.buildVideoUnsubscribeMessage());
+        }
+    }
+
+    public void requestVideoKeyframe(VelvetAppId appId) {
+        if (paired && appId != null) {
+            send(VelvetBridgeProtocol.buildVideoKeyframeMessage(appId));
         }
     }
 
@@ -453,7 +460,24 @@ public final class VelvetBridgeClient {
             if (bytes == null || bytes.size() < 2) {
                 return;
             }
-            latestVideoFrame.set(bytes.toByteArray());
+            byte[] raw = bytes.toByteArray();
+            int firstByte = raw[0] & 0xFF;
+            if (VelvetBridgeProtocol.isH264VideoPacket(firstByte)) {
+                if (raw.length <= 6) {
+                    return;
+                }
+                VelvetAppId appId = VelvetBridgeProtocol.appIdFromVideoCode(firstByte);
+                if (appId == null) {
+                    return;
+                }
+                boolean keyFrame = (raw[1] & 1) != 0;
+                int width = (raw[2] & 0xFF) | ((raw[3] & 0xFF) << 8);
+                int height = (raw[4] & 0xFF) | ((raw[5] & 0xFF) << 8);
+                listener.onVideoH264Received(appId, raw, 6, raw.length - 6, width, height, keyFrame);
+                return;
+            }
+
+            latestVideoFrame.set(raw);
             if (videoDecodeScheduled.compareAndSet(false, true)) {
                 videoDecodeExecutor.execute(() -> {
                     try {
