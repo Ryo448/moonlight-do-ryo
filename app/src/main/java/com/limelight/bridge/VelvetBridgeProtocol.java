@@ -300,7 +300,8 @@ public final class VelvetBridgeProtocol {
                         el.isNull("thumbnailUrl") ? null : el.optString("thumbnailUrl", null),
                         el.isNull("uri") ? null : el.optString("uri", null),
                         el.optString("kind", "video"),
-                        el.isNull("channelAvatarUrl") ? null : el.optString("channelAvatarUrl", null)
+                        el.isNull("channelAvatarUrl") ? null : el.optString("channelAvatarUrl", null),
+                        el.isNull("group") ? null : el.optString("group", null)
                 ));
             }
         }
@@ -313,7 +314,14 @@ public final class VelvetBridgeProtocol {
                     cObj.optString("subtitle", ""),
                     cObj.isNull("thumbnailUrl") ? null : cObj.optString("thumbnailUrl", null),
                     cObj.isNull("playAllUri") ? null : cObj.optString("playAllUri", null),
-                    cObj.optString("kind", "playlist")
+                    cObj.optString("kind", "playlist"),
+                    cObj.optBoolean("subscribed", false),
+                    cObj.optBoolean("saved", false),
+                    cObj.isNull("topSongsBrowseId") ? null : cObj.optString("topSongsBrowseId", null),
+                    cObj.isNull("albumsBrowseId") ? null : cObj.optString("albumsBrowseId", null),
+                    cObj.isNull("singlesBrowseId") ? null : cObj.optString("singlesBrowseId", null),
+                    cObj.isNull("savePlaylistId") ? null : cObj.optString("savePlaylistId", null),
+                    cObj.optBoolean("autoplayEnabled", true)
             );
         }
         return new VelvetBridgeModels.AppItemsPayload(

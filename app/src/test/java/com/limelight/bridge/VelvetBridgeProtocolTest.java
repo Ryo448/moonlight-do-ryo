@@ -127,4 +127,27 @@ public class VelvetBridgeProtocolTest {
         assertNotNull(state);
         assertEquals("720p", state.videoQuality);
     }
+
+    @Test
+    public void parsesYtMusicExtendedContainerAndItemGroup() throws Exception {
+        String json = "{\"type\":\"app.items\",\"appId\":\"youtube_music\",\"requestId\":\"r3\",\"section\":\"container\","
+                + "\"deepControl\":true,\"container\":{\"id\":\"UCabc\",\"title\":\"Supercombo\",\"subtitle\":\"459 mil\","
+                + "\"thumbnailUrl\":\"https://example.com/a.jpg\",\"playAllUri\":\"https://music.youtube.com/watch?v=1\",\"kind\":\"artist\","
+                + "\"subscribed\":true,\"saved\":true,\"topSongsBrowseId\":\"VLTOP\",\"albumsBrowseId\":\"MPAD_A\","
+                + "\"singlesBrowseId\":\"MPAD_S\",\"savePlaylistId\":\"PL9\",\"autoplayEnabled\":false},"
+                + "\"items\":[{\"id\":\"t1\",\"title\":\"Piloto Automático\",\"subtitle\":\"Supercombo\",\"duration\":\"3:18\","
+                + "\"thumbnailUrl\":null,\"uri\":\"https://music.youtube.com/watch?v=t1\",\"kind\":\"track\",\"group\":\"top_songs\"}]}";
+        VelvetBridgeModels.AppItemsPayload payload = VelvetBridgeProtocol.parseAppItems(new JSONObject(json));
+        assertNotNull(payload);
+        assertNotNull(payload.container);
+        assertTrue(payload.container.subscribed);
+        assertTrue(payload.container.saved);
+        assertEquals("VLTOP", payload.container.topSongsBrowseId);
+        assertEquals("MPAD_A", payload.container.albumsBrowseId);
+        assertEquals("MPAD_S", payload.container.singlesBrowseId);
+        assertEquals("PL9", payload.container.savePlaylistId);
+        assertFalse(payload.container.autoplayEnabled);
+        assertEquals(1, payload.items.size());
+        assertEquals("top_songs", payload.items.get(0).group);
+    }
 }

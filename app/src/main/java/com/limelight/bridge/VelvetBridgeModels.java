@@ -165,14 +165,20 @@ public final class VelvetBridgeModels {
         public final String uri;
         public final String kind;
         public final String channelAvatarUrl;
+        public final String group;
 
         public MediaItem(String id, String title, String subtitle, String duration,
                          String thumbnailUrl, String uri, String kind) {
-            this(id, title, subtitle, duration, thumbnailUrl, uri, kind, null);
+            this(id, title, subtitle, duration, thumbnailUrl, uri, kind, null, null);
         }
 
         public MediaItem(String id, String title, String subtitle, String duration,
                          String thumbnailUrl, String uri, String kind, String channelAvatarUrl) {
+            this(id, title, subtitle, duration, thumbnailUrl, uri, kind, channelAvatarUrl, null);
+        }
+
+        public MediaItem(String id, String title, String subtitle, String duration,
+                         String thumbnailUrl, String uri, String kind, String channelAvatarUrl, String group) {
             this.id = id != null ? id : "";
             this.title = title != null ? title : "";
             this.subtitle = subtitle != null ? subtitle : "";
@@ -181,6 +187,7 @@ public final class VelvetBridgeModels {
             this.uri = uri;
             this.kind = kind != null ? kind : "video";
             this.channelAvatarUrl = channelAvatarUrl;
+            this.group = group;
         }
 
         public boolean isContainer() {
@@ -198,15 +205,39 @@ public final class VelvetBridgeModels {
         public final String thumbnailUrl;
         public final String playAllUri;
         public final String kind;
+        public final boolean subscribed;
+        public final boolean saved;
+        public final String topSongsBrowseId;
+        public final String albumsBrowseId;
+        public final String singlesBrowseId;
+        public final String savePlaylistId;
+        public final boolean autoplayEnabled;
 
         public ContainerHeader(String id, String title, String subtitle,
                                String thumbnailUrl, String playAllUri, String kind) {
+            this(id, title, subtitle, thumbnailUrl, playAllUri, kind,
+                    false, false, null, null, null, null, true);
+        }
+
+        public ContainerHeader(String id, String title, String subtitle,
+                               String thumbnailUrl, String playAllUri, String kind,
+                               boolean subscribed, boolean saved,
+                               String topSongsBrowseId, String albumsBrowseId,
+                               String singlesBrowseId, String savePlaylistId,
+                               boolean autoplayEnabled) {
             this.id = id != null ? id : "";
             this.title = title != null ? title : "";
             this.subtitle = subtitle != null ? subtitle : "";
             this.thumbnailUrl = thumbnailUrl;
             this.playAllUri = playAllUri;
             this.kind = kind != null ? kind : "playlist";
+            this.subscribed = subscribed;
+            this.saved = saved;
+            this.topSongsBrowseId = topSongsBrowseId;
+            this.albumsBrowseId = albumsBrowseId;
+            this.singlesBrowseId = singlesBrowseId;
+            this.savePlaylistId = savePlaylistId;
+            this.autoplayEnabled = autoplayEnabled;
         }
     }
 
