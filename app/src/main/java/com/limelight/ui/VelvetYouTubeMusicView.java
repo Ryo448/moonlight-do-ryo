@@ -1090,6 +1090,10 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             String vid = extractVideoIdFromItem(ctxTargetItem);
             if (!vid.isEmpty()) {
                 VelvetYouTubeMusicView.this.host.onCommand("play_next", vid);
+                if (currentScreen == Screen.PLAYER) {
+                    handler.removeCallbacks(delayedQueueRefreshRunnable);
+                    handler.postDelayed(delayedQueueRefreshRunnable, 650L);
+                }
                 Toast.makeText(getContext(), R.string.bridge_ytm_toast_play_next, Toast.LENGTH_SHORT).show();
             }
             hideContextMenu();
@@ -1098,6 +1102,10 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             String vid = extractVideoIdFromItem(ctxTargetItem);
             if (!vid.isEmpty()) {
                 VelvetYouTubeMusicView.this.host.onCommand("add_to_queue", vid);
+                if (currentScreen == Screen.PLAYER) {
+                    handler.removeCallbacks(delayedQueueRefreshRunnable);
+                    handler.postDelayed(delayedQueueRefreshRunnable, 650L);
+                }
                 Toast.makeText(getContext(), R.string.bridge_ytm_toast_added_queue, Toast.LENGTH_SHORT).show();
             }
             hideContextMenu();
@@ -1362,11 +1370,7 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
                 hasMoreQueue = payload.container.saved;
             }
             if (wasLoadingMore) {
-                if (queueItems.size() <= prevQueueCountBeforeLoadMore && !hasMoreQueue) {
-                    queueExhausted = true;
-                } else {
-                    queueExhausted = false;
-                }
+                queueExhausted = (queueItems.size() <= prevQueueCountBeforeLoadMore);
             } else {
                 queueExhausted = false;
             }
@@ -3140,7 +3144,7 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             int amp = after.indexOf('&');
             return amp >= 0 ? after.substring(0, amp) : after;
         }
-        if (item.id.startsWith("ytm-q-") && item.id.contains("|")) {
+        if (item.id.contains("|")) {
             return item.id.substring(item.id.indexOf('|') + 1);
         }
         return item.id;
