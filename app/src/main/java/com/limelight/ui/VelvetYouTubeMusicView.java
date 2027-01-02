@@ -204,10 +204,21 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
     private final List<VelvetBridgeModels.MediaItem> autoplayItems = new ArrayList<>();
     private String queueTitle = "";
     private boolean hasMoreQueue;
+    private boolean queueExhausted;
+    private int prevQueueCountBeforeLoadMore;
     private boolean loadingMoreQueue;
     private long lastQueueLoadMoreMs;
     private int pendingQueueScrollY = -1;
     private final List<View> queueRowViews = new ArrayList<>();
+    private final Runnable queueLoadMoreTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (loadingMoreQueue) {
+                loadingMoreQueue = false;
+                removeQueueLoadingFooter();
+            }
+        }
+    };
 
     // Top-level chrome
     private final FrameLayout contentHost;
@@ -1310,6 +1321,7 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         if ("queue".equals(section)) {
             final boolean wasLoadingMore = loadingMoreQueue;
             loadingMoreQueue = false;
+            handler.removeCallbacks(queueLoadMoreTimeoutRunnable);
             final ScrollView activeScroll = isLandscapeViewport() ? playerLandscapeQueueScroll : playerPortraitQueueScroll;
             final int savedScrollY = wasLoadingMore ? activeScroll.getScrollY() : -1;
 
@@ -1327,6 +1339,15 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
                     queueTitle = payload.container.title;
                 }
                 hasMoreQueue = payload.container.saved;
+            }
+            if (wasLoadingMore) {
+                if (queueItems.size() <= prevQueueCountBeforeLoadMore && !hasMoreQueue) {
+                    queueExhausted = true;
+                } else {
+                    queueExhausted = false;
+                }
+            } else {
+                queueExhausted = false;
             }
             if (currentScreen == Screen.PLAYER) {
                 pendingQueueScrollY = savedScrollY;
@@ -1510,11 +1531,18 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         hideKeyboard();
         pushCurrentScreenToBackStack();
         showScreen(Screen.PLAYER);
+        queueExhausted = false;
+        loadingMoreQueue = false;
         boolean landscape = isLandscapeViewport();
         reparentPlayerViews(landscape);
         updatePlayerMediaSize(getEffectiveWidth(), getEffectiveHeight(), landscape);
         renderQueueList();
         host.onBrowse("queue");
+        handler.postDelayed(() -> {
+            if (currentScreen == Screen.PLAYER) {
+                host.onBrowse("queue");
+            }
+        }, 900L);
         syncVideoSubscription();
     }
 
@@ -2574,9 +2602,18 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         playerMediaBox.setLayoutParams(lp);
     }
 
+    private void removeQueueLoadingFooter() {
+        for (int i = playerQueueContainer.getChildCount() - 1; i >= 0; i--) {
+            View child = playerQueueContainer.getChildAt(i);
+            if ("queue_loading_footer".equals(child.getTag())) {
+                playerQueueContainer.removeViewAt(i);
+            }
+        }
+    }
+
     private void attachQueueLoadMoreListener(final ScrollView scrollView) {
         scrollView.getViewTreeObserver().addOnScrollChangedListener(() -> {
-            if (currentScreen != Screen.PLAYER || loadingMoreQueue || queueItems.isEmpty()) {
+            if (currentScreen != Screen.PLAYER || loadingMoreQueue || queueExhausted || queueItems.isEmpty()) {
                 return;
             }
             View child = scrollView.getChildAt(0);
@@ -2585,13 +2622,17 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             long now = System.currentTimeMillis();
             if (remaining <= dp(180) && now - lastQueueLoadMoreMs >= 1500L && (hasMoreQueue || queueItems.size() >= 15)) {
                 loadingMoreQueue = true;
+                prevQueueCountBeforeLoadMore = queueItems.size();
                 lastQueueLoadMoreMs = now;
+                removeQueueLoadingFooter();
                 TextView footerLoading = makeText(12.5f, YTM_TEXT_SEC, false);
                 footerLoading.setText(R.string.bridge_loading);
                 footerLoading.setGravity(Gravity.CENTER);
                 footerLoading.setPadding(dp(8), dp(12), dp(8), dp(14));
                 footerLoading.setTag("queue_loading_footer");
                 playerQueueContainer.addView(footerLoading, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                handler.removeCallbacks(queueLoadMoreTimeoutRunnable);
+                handler.postDelayed(queueLoadMoreTimeoutRunnable, 5000L);
                 host.onBrowse("queue_more");
             }
         });
@@ -2612,9 +2653,41 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             return;
         }
 
+        // Guarantee AT MOST ONE active indicator in the queue list!
+        int activeIdx = -1;
+        String curTitle = (currentMedia != null && currentMedia.title != null) ? currentMedia.title.trim() : "";
+        String curArtist = (currentMedia != null && currentMedia.artist != null) ? currentMedia.artist.trim().toLowerCase(Locale.ROOT) : "";
+        if (!curTitle.isEmpty() && !curArtist.isEmpty()) {
+            for (int i = 0; i < queueItems.size(); i++) {
+                VelvetBridgeModels.MediaItem it = queueItems.get(i);
+                if (curTitle.equalsIgnoreCase(it.title) && it.subtitle != null
+                        && (it.subtitle.toLowerCase(Locale.ROOT).contains(curArtist)
+                        || curArtist.contains(it.subtitle.toLowerCase(Locale.ROOT)))) {
+                    activeIdx = i;
+                    break;
+                }
+            }
+        }
+        if (activeIdx < 0 && !curTitle.isEmpty()) {
+            for (int i = 0; i < queueItems.size(); i++) {
+                if (curTitle.equalsIgnoreCase(queueItems.get(i).title)) {
+                    activeIdx = i;
+                    break;
+                }
+            }
+        }
+        if (activeIdx < 0) {
+            for (int i = queueItems.size() - 1; i >= 0; i--) {
+                if ("current".equalsIgnoreCase(queueItems.get(i).group)) {
+                    activeIdx = i;
+                    break;
+                }
+            }
+        }
+
         for (int i = 0; i < queueItems.size(); i++) {
             final VelvetBridgeModels.MediaItem item = queueItems.get(i);
-            final boolean isCurrent = "current".equalsIgnoreCase(item.group) || isCurrentTrack(item);
+            final boolean isCurrent = (i == activeIdx);
             View row = makeQueueReorderRow(item, i, isCurrent);
             queueRowViews.add(row);
             playerQueueContainer.addView(row);
@@ -2877,8 +2950,18 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
 
     private void playTrack(VelvetBridgeModels.MediaItem item) {
         if (item == null) return;
+        queueExhausted = false;
+        loadingMoreQueue = false;
         host.onPlayItem(item);
-        openPlayer();
+        if (currentScreen == Screen.PLAYER) {
+            handler.postDelayed(() -> {
+                if (currentScreen == Screen.PLAYER) {
+                    host.onBrowse("queue");
+                }
+            }, 900L);
+        } else {
+            openPlayer();
+        }
     }
 
     private void switchVideoMode(String mode) {
