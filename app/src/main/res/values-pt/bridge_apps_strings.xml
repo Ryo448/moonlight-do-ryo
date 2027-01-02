@@ -133,4 +133,5 @@
     <string name="bridge_ytm_cd_history">Histórico</string>
     <string name="bridge_ytm_cd_minimize">Minimizar player</string>
     <string name="bridge_ytm_recommendations">Sugeridas</string>
+    <string name="bridge_ytm_random_tile">Aleatório</string>
 </resources>

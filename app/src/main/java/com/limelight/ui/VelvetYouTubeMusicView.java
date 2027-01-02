@@ -28,7 +28,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -40,8 +39,11 @@ import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
 
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -178,6 +180,8 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
     // Cached datasets
     private List<VelvetBridgeModels.MediaItem> homeItems = new ArrayList<>();
     private String homePlayAllUri;
+    private String activeHomeChipId = "";
+    private final Random random = new Random();
     private List<VelvetBridgeModels.MediaItem> libraryItems = new ArrayList<>();
     private List<VelvetBridgeModels.MediaItem> historyItems = new ArrayList<>();
     private List<VelvetBridgeModels.MediaItem> searchItems = new ArrayList<>();
@@ -199,8 +203,10 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
     private final List<VelvetBridgeModels.MediaItem> queueItems = new ArrayList<>();
     private final List<VelvetBridgeModels.MediaItem> autoplayItems = new ArrayList<>();
     private String queueTitle = "";
-    private boolean autoplayEnabled = true;
-    private boolean ignoreAutoplayCallback;
+    private boolean hasMoreQueue;
+    private boolean loadingMoreQueue;
+    private long lastQueueLoadMoreMs;
+    private int pendingQueueScrollY = -1;
     private final List<View> queueRowViews = new ArrayList<>();
 
     // Top-level chrome
@@ -277,10 +283,11 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
     // Full Now Playing Player (shared widgets reparented Portrait vs Landscape)
     private final FrameLayout playerRoot;
     private final LinearLayout playerPortraitRoot;
-    private final ScrollView playerPortraitScroll;
-    private final LinearLayout playerPortraitBody;
+    private final LinearLayout playerPortraitTop;
+    private final ScrollView playerPortraitQueueScroll;
     private final LinearLayout playerLandscapeRoot;
     private final LinearLayout playerLandscapeLeft;
+    private final FrameLayout playerLandscapeMediaSlot;
     private final LinearLayout playerLandscapeRight;
 
     private final LinearLayout playerTopBar;
@@ -307,7 +314,6 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
     private final ImageButton playerRepeatBtn;
     private final LinearLayout playerQueueHeaderBlock;
     private final TextView playerQueueSubtitle;
-    private final Switch playerAutoplaySwitch;
     private final LinearLayout playerQueueContainer;
     private final ScrollView playerLandscapeQueueScroll;
     private Boolean lastPlayerLandscape;
@@ -778,28 +784,34 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
 
         playerPortraitRoot = new LinearLayout(context);
         playerPortraitRoot.setOrientation(LinearLayout.VERTICAL);
-        playerPortraitScroll = new ScrollView(context);
-        playerPortraitBody = new LinearLayout(context);
-        playerPortraitBody.setOrientation(LinearLayout.VERTICAL);
-        playerPortraitBody.setPadding(dp(18), dp(4), dp(18), dp(24));
-        playerPortraitScroll.addView(playerPortraitBody, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        playerPortraitRoot.addView(playerPortraitScroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        playerPortraitTop = new LinearLayout(context);
+        playerPortraitTop.setOrientation(LinearLayout.VERTICAL);
+        playerPortraitTop.setPadding(dp(16), dp(2), dp(16), dp(4));
+        playerPortraitQueueScroll = new ScrollView(context);
+        attachQueueLoadMoreListener(playerPortraitQueueScroll);
         playerRoot.addView(playerPortraitRoot, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         playerLandscapeRoot = new LinearLayout(context);
         playerLandscapeRoot.setOrientation(LinearLayout.HORIZONTAL);
-        playerLandscapeRoot.setPadding(dp(14), dp(8), dp(14), dp(10));
+        playerLandscapeRoot.setPadding(dp(12), dp(6), dp(12), dp(6));
         playerLandscapeRoot.setVisibility(GONE);
         playerLandscapeLeft = new LinearLayout(context);
         playerLandscapeLeft.setOrientation(LinearLayout.VERTICAL);
         playerLandscapeLeft.setGravity(Gravity.CENTER_HORIZONTAL);
-        playerLandscapeRoot.addView(playerLandscapeLeft, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.08f));
+        playerLandscapeMediaSlot = new FrameLayout(context);
+        playerLandscapeMediaSlot.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (currentScreen == Screen.PLAYER && isLandscapeViewport() && (r - l != or - ol || b - t != ob - ot)) {
+                fitMediaBoxInSlot(r - l, b - t);
+            }
+        });
+        playerLandscapeRoot.addView(playerLandscapeLeft, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.05f));
         playerLandscapeRight = new LinearLayout(context);
         playerLandscapeRight.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lrLp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f);
-        lrLp.setMarginStart(dp(16));
+        lrLp.setMarginStart(dp(14));
         playerLandscapeRoot.addView(playerLandscapeRight, lrLp);
         playerLandscapeQueueScroll = new ScrollView(context);
+        attachQueueLoadMoreListener(playerLandscapeQueueScroll);
         playerRoot.addView(playerLandscapeRoot, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         // Shared player widgets
@@ -943,7 +955,19 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         playerTransportRow.setGravity(Gravity.CENTER_VERTICAL);
 
         playerShuffleBtn = makeIconButton(R.drawable.ic_velvet_shuffle, R.string.bridge_cd_shuffle, YTM_TEXT_SEC);
-        playerShuffleBtn.setOnClickListener(v -> VelvetYouTubeMusicView.this.host.onCommand("shuffle"));
+        playerShuffleBtn.setOnClickListener(v -> {
+            VelvetYouTubeMusicView.this.host.onCommand("shuffle");
+            handler.postDelayed(() -> {
+                if (currentScreen == Screen.PLAYER) {
+                    VelvetYouTubeMusicView.this.host.onBrowse("queue");
+                }
+            }, 500L);
+            handler.postDelayed(() -> {
+                if (currentScreen == Screen.PLAYER) {
+                    VelvetYouTubeMusicView.this.host.onBrowse("queue");
+                }
+            }, 1300L);
+        });
 
         ImageButton prevBtn = makeIconButton(R.drawable.ic_velvet_skip_prev, R.string.bridge_cd_prev, YTM_TEXT);
         prevBtn.setOnClickListener(v -> VelvetYouTubeMusicView.this.host.onCommand("previous"));
@@ -994,23 +1018,6 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         qTitleCol.addView(upNextLbl);
         qTitleCol.addView(playerQueueSubtitle);
         qMetaRow.addView(qTitleCol, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-
-        LinearLayout autoRow = new LinearLayout(context);
-        autoRow.setOrientation(LinearLayout.HORIZONTAL);
-        autoRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView autoLbl = makeText(11f, YTM_TEXT_SEC, false);
-        autoLbl.setText(R.string.bridge_ytm_autoplay_title);
-        autoRow.addView(autoLbl);
-        playerAutoplaySwitch = new Switch(context);
-        playerAutoplaySwitch.setChecked(true);
-        playerAutoplaySwitch.setOnCheckedChangeListener((btn, checked) -> {
-            if (!ignoreAutoplayCallback) {
-                autoplayEnabled = checked;
-                VelvetYouTubeMusicView.this.host.onCommand("toggle_autoplay", checked);
-            }
-        });
-        autoRow.addView(playerAutoplaySwitch);
-        qMetaRow.addView(autoRow);
         playerQueueHeaderBlock.addView(qMetaRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         playerQueueContainer = new LinearLayout(context);
@@ -1265,7 +1272,7 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         if (payload == null) return;
         String section = payload.section != null ? payload.section : "";
 
-        if ("ytm_home".equals(section) || "home".equals(section)) {
+        if ("ytm_home".equals(section) || "home".equals(section) || section.startsWith("ytm_home_chip:")) {
             homeItems = new ArrayList<>(payload.items);
             if (payload.container != null && payload.container.playAllUri != null) {
                 homePlayAllUri = payload.container.playAllUri;
@@ -1301,6 +1308,11 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         }
 
         if ("queue".equals(section)) {
+            final boolean wasLoadingMore = loadingMoreQueue;
+            loadingMoreQueue = false;
+            final ScrollView activeScroll = isLandscapeViewport() ? playerLandscapeQueueScroll : playerPortraitQueueScroll;
+            final int savedScrollY = wasLoadingMore ? activeScroll.getScrollY() : -1;
+
             queueItems.clear();
             autoplayItems.clear();
             for (VelvetBridgeModels.MediaItem it : payload.items) {
@@ -1314,12 +1326,10 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
                 if (payload.container.title != null && !payload.container.title.isEmpty()) {
                     queueTitle = payload.container.title;
                 }
-                autoplayEnabled = payload.container.autoplayEnabled;
-                ignoreAutoplayCallback = true;
-                playerAutoplaySwitch.setChecked(autoplayEnabled);
-                ignoreAutoplayCallback = false;
+                hasMoreQueue = payload.container.saved;
             }
             if (currentScreen == Screen.PLAYER) {
+                pendingQueueScrollY = savedScrollY;
                 renderQueueList();
             }
             return;
@@ -1553,20 +1563,69 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
 
     private void renderHome() {
         homeBody.removeAllViews();
+        List<VelvetBridgeModels.MediaItem> chips = filterItemsByGroup(homeItems, "home_chip");
         List<VelvetBridgeModels.MediaItem> grid = filterItemsByGroup(homeItems, "grid");
         List<VelvetBridgeModels.MediaItem> mixes = filterItemsByGroup(homeItems, "mixes");
         List<VelvetBridgeModels.MediaItem> mixtapes = filterItemsByGroup(homeItems, "mixtapes");
+        Map<String, List<VelvetBridgeModels.MediaItem>> extraShelves = new LinkedHashMap<>();
+        for (VelvetBridgeModels.MediaItem it : homeItems) {
+            if (it.group != null && it.group.startsWith("shelf:")) {
+                String shelfName = it.group.substring("shelf:".length()).trim();
+                if (!shelfName.isEmpty()) {
+                    List<VelvetBridgeModels.MediaItem> list = extraShelves.get(shelfName);
+                    if (list == null) {
+                        list = new ArrayList<>();
+                        extraShelves.put(shelfName, list);
+                    }
+                    list.add(it);
+                }
+            }
+        }
 
         // Fallback if backend returned ungrouped items
         if (grid.isEmpty() && mixes.isEmpty() && mixtapes.isEmpty() && !homeItems.isEmpty()) {
             for (VelvetBridgeModels.MediaItem it : homeItems) {
+                if ("chip".equalsIgnoreCase(it.kind)) continue;
                 if (it.isContainer() && mixtapes.size() < 12) mixtapes.add(it);
-                else if (grid.size() < 9) grid.add(it);
+                else if (grid.size() < 26) grid.add(it);
                 else if (mixes.size() < 12) mixes.add(it);
             }
         }
 
-        if (grid.isEmpty() && mixes.isEmpty() && mixtapes.isEmpty()) {
+        // Top mood/activity filter chips from FEmusic_home
+        if (!chips.isEmpty()) {
+            HorizontalScrollView chipScroll = new HorizontalScrollView(getContext());
+            chipScroll.setHorizontalScrollBarEnabled(false);
+            chipScroll.setPadding(dp(14), dp(2), dp(14), dp(8));
+            chipScroll.setClipToPadding(false);
+            LinearLayout chipRow = new LinearLayout(getContext());
+            chipRow.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < chips.size(); i++) {
+                final VelvetBridgeModels.MediaItem c = chips.get(i);
+                final boolean selected = c.id.equals(activeHomeChipId);
+                TextView tv = makeChip(c.title);
+                tv.setTextColor(selected ? YTM_BG : YTM_TEXT);
+                tv.setBackground(roundedShape(selected ? YTM_TEXT : YTM_SURFACE, selected ? Color.TRANSPARENT : YTM_BORDER, 8));
+                tv.setOnClickListener(v -> {
+                    if (selected) {
+                        activeHomeChipId = "";
+                        showHomeLoading();
+                        host.onBrowse("ytm_home");
+                    } else {
+                        activeHomeChipId = c.id;
+                        showHomeLoading();
+                        host.onBrowse("ytm_home_chip:" + c.id);
+                    }
+                });
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(32));
+                if (i < chips.size() - 1) clp.setMarginEnd(dp(8));
+                chipRow.addView(tv, clp);
+            }
+            chipScroll.addView(chipRow);
+            homeBody.addView(chipScroll);
+        }
+
+        if (grid.isEmpty() && mixes.isEmpty() && mixtapes.isEmpty() && extraShelves.isEmpty()) {
             TextView empty = makeText(13.5f, YTM_TEXT_SEC, false);
             empty.setText(R.string.bridge_empty_items);
             empty.setGravity(Gravity.CENTER);
@@ -1575,34 +1634,97 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             return;
         }
 
-        // Section 1: Initial Square Tile Grid (3x3 portrait, 5-col landscape)
+        // Section 1: 3-page 3x3 Speed Dial carousel with dots & 27th Random ("...") tile
         if (!grid.isEmpty()) {
-            int cols = isLandscapeViewport() ? 5 : 3;
-            int maxTiles = Math.min(grid.size(), cols * (isLandscapeViewport() ? 2 : 3));
-            int availW = Math.max(dp(260), getEffectiveWidth() - dp(28));
-            int gap = dp(8);
-            int tileSize = Math.max(dp(72), (availW - gap * (cols - 1)) / cols);
+            final int cols = isLandscapeViewport() ? 5 : 3;
+            final int rows = isLandscapeViewport() ? 2 : 3;
+            final int perPage = cols * rows;
+            final int maxRealTiles = isLandscapeViewport() ? Math.min(grid.size(), perPage * 2 - 1) : Math.min(grid.size(), 26);
+            final int totalSlots = maxRealTiles + 1; // +1 for random-song "..." tile at last slot
+            final int pageCount = Math.max(1, (totalSlots + perPage - 1) / perPage);
+            final int availW = Math.max(dp(260), getEffectiveWidth() - dp(28));
+            final int gap = dp(8);
+            final int tileSize = Math.max(dp(68), (availW - gap * (cols - 1)) / cols);
 
-            LinearLayout gridWrap = new LinearLayout(getContext());
-            gridWrap.setOrientation(LinearLayout.VERTICAL);
-            gridWrap.setPadding(dp(14), dp(8), dp(14), dp(16));
-
-            LinearLayout row = null;
-            for (int i = 0; i < maxTiles; i++) {
-                if (i % cols == 0) {
-                    row = new LinearLayout(getContext());
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                    if (i > 0) rlp.topMargin = gap;
-                    gridWrap.addView(row, rlp);
-                }
-                final VelvetBridgeModels.MediaItem item = grid.get(i);
-                View tile = makeHomeGridTile(item, tileSize);
-                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(tileSize, tileSize);
-                if (i % cols < cols - 1) tlp.setMarginEnd(gap);
-                row.addView(tile, tlp);
+            final List<VelvetBridgeModels.MediaItem> randomPool = new ArrayList<>();
+            for (VelvetBridgeModels.MediaItem it : grid) {
+                if (!it.isContainer()) randomPool.add(it);
             }
-            homeBody.addView(gridWrap);
+            for (VelvetBridgeModels.MediaItem it : mixes) {
+                if (!it.isContainer()) randomPool.add(it);
+            }
+
+            final HorizontalScrollView carouselScroll = new HorizontalScrollView(getContext());
+            carouselScroll.setHorizontalScrollBarEnabled(false);
+            carouselScroll.setPadding(dp(14), dp(6), dp(14), dp(6));
+            carouselScroll.setClipToPadding(false);
+
+            LinearLayout pagesRow = new LinearLayout(getContext());
+            pagesRow.setOrientation(LinearLayout.HORIZONTAL);
+            final int pageStepW = availW + dp(14);
+
+            for (int p = 0; p < pageCount; p++) {
+                LinearLayout pageGrid = new LinearLayout(getContext());
+                pageGrid.setOrientation(LinearLayout.VERTICAL);
+                int startIdx = p * perPage;
+                LinearLayout row = null;
+                for (int slot = 0; slot < perPage; slot++) {
+                    int globalIdx = startIdx + slot;
+                    if (globalIdx >= totalSlots) break;
+                    if (slot % cols == 0) {
+                        row = new LinearLayout(getContext());
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(availW, LayoutParams.WRAP_CONTENT);
+                        if (slot > 0) rlp.topMargin = gap;
+                        pageGrid.addView(row, rlp);
+                    }
+                    View tile;
+                    if (globalIdx == maxRealTiles) {
+                        tile = makeRandomGridTile(randomPool);
+                    } else {
+                        tile = makeHomeGridTile(grid.get(globalIdx), tileSize);
+                    }
+                    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(tileSize, tileSize);
+                    if (slot % cols < cols - 1) tlp.setMarginEnd(gap);
+                    row.addView(tile, tlp);
+                }
+                LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(availW, LayoutParams.WRAP_CONTENT);
+                if (p < pageCount - 1) plp.setMarginEnd(dp(14));
+                pagesRow.addView(pageGrid, plp);
+            }
+            carouselScroll.addView(pagesRow);
+            homeBody.addView(carouselScroll);
+
+            // Page indicator dots ("• • •") + clean snap-to-page on release
+            if (pageCount > 1) {
+                LinearLayout dotsRow = new LinearLayout(getContext());
+                dotsRow.setOrientation(LinearLayout.HORIZONTAL);
+                dotsRow.setGravity(Gravity.CENTER);
+                dotsRow.setPadding(0, dp(4), 0, dp(10));
+                final View[] dots = new View[pageCount];
+                for (int p = 0; p < pageCount; p++) {
+                    View dot = new View(getContext());
+                    dot.setBackground(roundedShape(p == 0 ? YTM_TEXT : 0x55FFFFFF, Color.TRANSPARENT, 999));
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(p == 0 ? 7 : 6), dp(p == 0 ? 7 : 6));
+                    if (p < pageCount - 1) dlp.setMarginEnd(dp(6));
+                    dots[p] = dot;
+                    dotsRow.addView(dot, dlp);
+                }
+                homeBody.addView(dotsRow);
+
+                carouselScroll.setOnTouchListener((v, ev) -> {
+                    if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                        carouselScroll.post(() -> {
+                            int targetPage = Math.max(0, Math.min(pageCount - 1, Math.round(carouselScroll.getScrollX() / (float) pageStepW)));
+                            carouselScroll.smoothScrollTo(targetPage * pageStepW, 0);
+                            for (int i = 0; i < dots.length; i++) {
+                                dots[i].setBackground(roundedShape(i == targetPage ? YTM_TEXT : 0x55FFFFFF, Color.TRANSPARENT, 999));
+                            }
+                        });
+                    }
+                    return false;
+                });
+            }
         }
 
         // Section 2: Mixes de músicas (4-row horizontal pages + "Tocar tudo" pill)
@@ -1610,7 +1732,7 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             LinearLayout hdr = new LinearLayout(getContext());
             hdr.setOrientation(LinearLayout.HORIZONTAL);
             hdr.setGravity(Gravity.CENTER_VERTICAL);
-            hdr.setPadding(dp(14), dp(8), dp(14), dp(10));
+            hdr.setPadding(dp(14), dp(10), dp(14), dp(10));
             TextView title = makeText(20f, YTM_TEXT, true);
             title.setText(R.string.bridge_ytm_mixes_title);
             hdr.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
@@ -1672,6 +1794,67 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             hScroll.addView(cardsRow);
             homeBody.addView(hScroll);
         }
+
+        // Section 4+: Extra real shelves returned directly from YouTube Music Home
+        for (Map.Entry<String, List<VelvetBridgeModels.MediaItem>> entry : extraShelves.entrySet()) {
+            List<VelvetBridgeModels.MediaItem> list = entry.getValue();
+            if (list.isEmpty()) continue;
+            TextView title = makeText(19f, YTM_TEXT, true);
+            title.setText(entry.getKey());
+            title.setPadding(dp(14), dp(10), dp(14), dp(10));
+            homeBody.addView(title);
+
+            HorizontalScrollView hScroll = new HorizontalScrollView(getContext());
+            hScroll.setHorizontalScrollBarEnabled(false);
+            hScroll.setPadding(dp(14), 0, dp(14), dp(16));
+            hScroll.setClipToPadding(false);
+            LinearLayout cardsRow = new LinearLayout(getContext());
+            cardsRow.setOrientation(LinearLayout.HORIZONTAL);
+            int cardW = dp(136);
+            for (int i = 0; i < list.size(); i++) {
+                View card = makeSquareShelfCard(list.get(i), cardW);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(cardW, LayoutParams.WRAP_CONTENT);
+                if (i < list.size() - 1) clp.setMarginEnd(dp(12));
+                cardsRow.addView(card, clp);
+            }
+            hScroll.addView(cardsRow);
+            homeBody.addView(hScroll);
+        }
+    }
+
+    private View makeRandomGridTile(final List<VelvetBridgeModels.MediaItem> pool) {
+        LinearLayout tile = new LinearLayout(getContext());
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(YTM_RIPPLE),
+                roundedShape(YTM_SURFACE, YTM_BORDER, 8),
+                roundedShape(Color.WHITE, Color.TRANSPARENT, 8)));
+        tile.setOnClickListener(v -> {
+            if (!pool.isEmpty()) {
+                VelvetBridgeModels.MediaItem pick = pool.get(random.nextInt(pool.size()));
+                playTrack(pick);
+            }
+        });
+
+        LinearLayout dots = new LinearLayout(getContext());
+        dots.setOrientation(LinearLayout.HORIZONTAL);
+        dots.setGravity(Gravity.CENTER);
+        for (int i = 0; i < 3; i++) {
+            View d = new View(getContext());
+            d.setBackground(roundedShape(YTM_TEXT, Color.TRANSPARENT, 999));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(6), dp(6));
+            if (i < 2) dlp.setMarginEnd(dp(5));
+            dots.addView(d, dlp);
+        }
+        tile.addView(dots);
+
+        TextView lbl = makeText(11.5f, YTM_TEXT, true);
+        lbl.setText(R.string.bridge_ytm_random_tile);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        tile.addView(lbl, lp);
+        return tile;
     }
 
     private View makeHomeGridTile(final VelvetBridgeModels.MediaItem item, int size) {
@@ -2243,105 +2426,175 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
 
         detachFromParent(playerTopBar);
         detachFromParent(playerMediaBox);
+        detachFromParent(playerLandscapeMediaSlot);
         detachFromParent(playerMetaBlock);
         detachFromParent(playerRatingRow);
         detachFromParent(playerSeekBlock);
         detachFromParent(playerTransportRow);
         detachFromParent(playerQueueHeaderBlock);
         detachFromParent(playerQueueContainer);
+        detachFromParent(playerPortraitTop);
+        detachFromParent(playerPortraitQueueScroll);
         detachFromParent(playerLandscapeQueueScroll);
+
+        // Apply compact vs spacious typography & button sizing so controls ALWAYS fit on screen
+        playerTitle.setTextSize(landscape ? 15f : 18.5f);
+        playerArtist.setTextSize(landscape ? 12f : 13.5f);
+        ViewGroup.LayoutParams playBtnLp = playerPlayPauseBtn.getLayoutParams();
+        if (playBtnLp != null) {
+            int sz = dp(landscape ? 44 : 56);
+            playBtnLp.width = sz;
+            playBtnLp.height = sz;
+            playerPlayPauseBtn.setLayoutParams(playBtnLp);
+            playerPlayPauseBtn.setPadding(dp(landscape ? 10 : 14), dp(landscape ? 10 : 14), dp(landscape ? 10 : 14), dp(landscape ? 10 : 14));
+        }
 
         if (landscape) {
             playerPortraitRoot.setVisibility(GONE);
             playerLandscapeRoot.setVisibility(VISIBLE);
             playerLandscapeLeft.removeAllViews();
             playerLandscapeRight.removeAllViews();
+            playerLandscapeMediaSlot.removeAllViews();
 
-            playerLandscapeLeft.addView(playerTopBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)));
-            LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(dp(180), dp(180));
-            mbLp.topMargin = dp(4);
-            mbLp.gravity = Gravity.CENTER_HORIZONTAL;
-            playerLandscapeLeft.addView(playerMediaBox, mbLp);
+            playerLandscapeLeft.addView(playerTopBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(34)));
 
-            LinearLayout.LayoutParams metaLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            metaLp.topMargin = dp(8);
-            playerLandscapeLeft.addView(playerMetaBlock, metaLp);
+            playerLandscapeMediaSlot.addView(playerMediaBox, new FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER));
+            LinearLayout.LayoutParams slotLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f);
+            slotLp.topMargin = dp(2);
+            slotLp.bottomMargin = dp(4);
+            playerLandscapeLeft.addView(playerLandscapeMediaSlot, slotLp);
+
+            playerLandscapeLeft.addView(playerMetaBlock, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
             LinearLayout.LayoutParams ratLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            ratLp.topMargin = dp(6);
+            ratLp.topMargin = dp(4);
             playerLandscapeLeft.addView(playerRatingRow, ratLp);
 
             playerLandscapeLeft.addView(playerSeekBlock, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-            playerLandscapeLeft.addView(playerTransportRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(64)));
+            playerLandscapeLeft.addView(playerTransportRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(48)));
 
             playerLandscapeRight.addView(playerQueueHeaderBlock, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
             playerLandscapeQueueScroll.removeAllViews();
             playerLandscapeQueueScroll.addView(playerQueueContainer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
             playerLandscapeRight.addView(playerLandscapeQueueScroll, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+            playerLandscapeMediaSlot.post(() -> fitMediaBoxInSlot(playerLandscapeMediaSlot.getWidth(), playerLandscapeMediaSlot.getHeight()));
         } else {
             playerLandscapeRoot.setVisibility(GONE);
             playerPortraitRoot.setVisibility(VISIBLE);
-            playerPortraitBody.removeAllViews();
+            playerPortraitRoot.removeAllViews();
+            playerPortraitTop.removeAllViews();
 
-            playerPortraitBody.addView(playerTopBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(46)));
-            LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(dp(280), dp(280));
-            mbLp.topMargin = dp(10);
+            // Pinned top area: controls NEVER scroll away when scrolling the queue!
+            playerPortraitTop.addView(playerTopBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)));
+            LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(dp(190), dp(190));
+            mbLp.topMargin = dp(6);
             mbLp.gravity = Gravity.CENTER_HORIZONTAL;
-            playerPortraitBody.addView(playerMediaBox, mbLp);
+            playerPortraitTop.addView(playerMediaBox, mbLp);
 
             LinearLayout.LayoutParams metaLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            metaLp.topMargin = dp(20);
-            playerPortraitBody.addView(playerMetaBlock, metaLp);
+            metaLp.topMargin = dp(10);
+            playerPortraitTop.addView(playerMetaBlock, metaLp);
 
             LinearLayout.LayoutParams ratLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            ratLp.topMargin = dp(14);
-            playerPortraitBody.addView(playerRatingRow, ratLp);
+            ratLp.topMargin = dp(8);
+            playerPortraitTop.addView(playerRatingRow, ratLp);
 
             LinearLayout.LayoutParams skLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            skLp.topMargin = dp(10);
-            playerPortraitBody.addView(playerSeekBlock, skLp);
+            skLp.topMargin = dp(4);
+            playerPortraitTop.addView(playerSeekBlock, skLp);
 
-            LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(72));
-            trLp.topMargin = dp(6);
-            playerPortraitBody.addView(playerTransportRow, trLp);
+            LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(60));
+            trLp.topMargin = dp(2);
+            playerPortraitTop.addView(playerTransportRow, trLp);
+            attachSwipeDownToDismiss(playerPortraitTop);
+
+            playerPortraitRoot.addView(playerPortraitTop, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
             LinearLayout.LayoutParams qhLp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            qhLp.topMargin = dp(22);
-            playerPortraitBody.addView(playerQueueHeaderBlock, qhLp);
+            qhLp.leftMargin = dp(16);
+            qhLp.rightMargin = dp(16);
+            qhLp.topMargin = dp(6);
+            playerPortraitRoot.addView(playerQueueHeaderBlock, qhLp);
 
-            playerPortraitBody.addView(playerQueueContainer, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            playerPortraitQueueScroll.removeAllViews();
+            playerPortraitQueueScroll.setPadding(dp(16), 0, dp(16), dp(8));
+            playerPortraitQueueScroll.setClipToPadding(false);
+            playerPortraitQueueScroll.addView(playerQueueContainer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            playerPortraitRoot.addView(playerPortraitQueueScroll, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
         }
+    }
+
+    private void fitMediaBoxInSlot(int slotW, int slotH) {
+        if (slotW <= 0 || slotH <= 0) return;
+        if (!(playerMediaBox.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) playerMediaBox.getLayoutParams();
+        boolean videoMode = "video".equalsIgnoreCase(activeVideoMode);
+        if (videoMode) {
+            int wByH = Math.round(slotH * 16f / 9f);
+            int targetW = Math.min(slotW, wByH);
+            lp.width = Math.max(dp(80), targetW);
+            lp.height = Math.max(dp(45), Math.round(lp.width * 9f / 16f));
+        } else {
+            int sq = Math.max(dp(56), Math.min(slotW, slotH));
+            lp.width = sq;
+            lp.height = sq;
+        }
+        lp.gravity = Gravity.CENTER;
+        playerMediaBox.setLayoutParams(lp);
     }
 
     private void updatePlayerMediaSize(int w, int h, boolean landscape) {
         if (w <= 0 || h <= 0) return;
-        if (!(playerMediaBox.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) playerMediaBox.getLayoutParams();
         boolean videoMode = "video".equalsIgnoreCase(activeVideoMode);
         if (landscape) {
-            int maxH = Math.max(dp(110), h - dp(215));
-            int availW = Math.round(w * 0.48f);
-            if (videoMode) {
-                int targetW = Math.min(availW, Math.round(maxH * 16f / 9f));
-                lp.width = targetW;
-                lp.height = Math.round(targetW * 9f / 16f);
+            int slotW = playerLandscapeMediaSlot.getWidth();
+            int slotH = playerLandscapeMediaSlot.getHeight();
+            if (slotW > 0 && slotH > 0) {
+                fitMediaBoxInSlot(slotW, slotH);
             } else {
-                int sq = Math.max(dp(110), Math.min(maxH, Math.round(availW * 0.72f)));
-                lp.width = sq;
-                lp.height = sq;
+                int estH = Math.max(dp(56), h - dp(215));
+                int estW = Math.round(w * 0.48f);
+                fitMediaBoxInSlot(estW, estH);
             }
+            return;
+        }
+        if (!(playerMediaBox.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) playerMediaBox.getLayoutParams();
+        int availW = Math.max(dp(180), w - dp(32));
+        if (videoMode) {
+            int maxVideoH = Math.max(dp(120), Math.round(h * 0.24f));
+            int targetW = Math.min(availW, Math.round(maxVideoH * 16f / 9f));
+            lp.width = targetW;
+            lp.height = Math.round(targetW * 9f / 16f);
         } else {
-            int availW = Math.max(dp(200), w - dp(36));
-            if (videoMode) {
-                lp.width = availW;
-                lp.height = Math.round(availW * 9f / 16f);
-            } else {
-                int sq = Math.min(availW, Math.round(h * 0.40f));
-                lp.width = sq;
-                lp.height = sq;
-            }
+            int sq = Math.max(dp(130), Math.min(availW, Math.round(h * 0.28f)));
+            lp.width = sq;
+            lp.height = sq;
         }
         playerMediaBox.setLayoutParams(lp);
+    }
+
+    private void attachQueueLoadMoreListener(final ScrollView scrollView) {
+        scrollView.getViewTreeObserver().addOnScrollChangedListener(() -> {
+            if (currentScreen != Screen.PLAYER || loadingMoreQueue || queueItems.isEmpty()) {
+                return;
+            }
+            View child = scrollView.getChildAt(0);
+            if (child == null) return;
+            int remaining = child.getBottom() - (scrollView.getScrollY() + scrollView.getHeight());
+            long now = System.currentTimeMillis();
+            if (remaining <= dp(180) && now - lastQueueLoadMoreMs >= 1500L && (hasMoreQueue || queueItems.size() >= 15)) {
+                loadingMoreQueue = true;
+                lastQueueLoadMoreMs = now;
+                TextView footerLoading = makeText(12.5f, YTM_TEXT_SEC, false);
+                footerLoading.setText(R.string.bridge_loading);
+                footerLoading.setGravity(Gravity.CENTER);
+                footerLoading.setPadding(dp(8), dp(12), dp(8), dp(14));
+                footerLoading.setTag("queue_loading_footer");
+                playerQueueContainer.addView(footerLoading, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+                host.onBrowse("queue_more");
+            }
+        });
     }
 
     private void renderQueueList() {
@@ -2383,6 +2636,13 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             for (VelvetBridgeModels.MediaItem rec : autoplayItems) {
                 playerQueueContainer.addView(makeTrackRow(rec, -1, true, false));
             }
+        }
+
+        if (pendingQueueScrollY >= 0) {
+            final int sy = pendingQueueScrollY;
+            pendingQueueScrollY = -1;
+            final ScrollView activeScroll = isLandscapeViewport() ? playerLandscapeQueueScroll : playerPortraitQueueScroll;
+            activeScroll.post(() -> activeScroll.scrollTo(0, sy));
         }
     }
 
@@ -2451,32 +2711,35 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
     }
 
     private boolean handleQueueDragTouch(View row, int idx, MotionEvent ev) {
+        if (row == null || queueItems.isEmpty()) return false;
         ViewParent parent = row.getParent();
+        ScrollView activeScroll = isLandscapeViewport() ? playerLandscapeQueueScroll : playerPortraitQueueScroll;
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 dragFromIdx = queueRowViews.indexOf(row);
-                if (dragFromIdx < 0) dragFromIdx = idx;
+                if (dragFromIdx < 0) dragFromIdx = Math.max(0, Math.min(queueItems.size() - 1, idx));
                 dragCurrentIdx = dragFromIdx;
                 dragStartRawY = ev.getRawY();
                 dragRowHeightPx = Math.max(dp(52), row.getHeight());
                 row.setElevation(dp(6));
                 row.setBackgroundColor(YTM_SURFACE_HIGH);
                 if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
-                playerPortraitScroll.requestDisallowInterceptTouchEvent(true);
-                playerLandscapeQueueScroll.requestDisallowInterceptTouchEvent(true);
+                if (activeScroll != null && activeScroll.getParent() != null) {
+                    activeScroll.requestDisallowInterceptTouchEvent(true);
+                }
                 return true;
 
             case MotionEvent.ACTION_MOVE:
-                if (dragFromIdx < 0) return false;
+                if (dragFromIdx < 0 || dragFromIdx >= queueRowViews.size()) return false;
                 float dy = ev.getRawY() - dragStartRawY;
-                int steps = Math.round(dy / dragRowHeightPx);
+                int steps = Math.round(dy / Math.max(1, dragRowHeightPx));
                 int target = Math.max(0, Math.min(queueItems.size() - 1, dragFromIdx + steps));
                 row.setTranslationY(dy);
                 if (target != dragCurrentIdx) {
                     dragCurrentIdx = target;
                     for (int i = 0; i < queueRowViews.size(); i++) {
                         View other = queueRowViews.get(i);
-                        if (other == row) continue;
+                        if (other == null || other == row) continue;
                         float shift = 0f;
                         if (dragFromIdx < dragCurrentIdx && i > dragFromIdx && i <= dragCurrentIdx) {
                             shift = -dragRowHeightPx;
@@ -2490,20 +2753,38 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
 
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                for (View v : queueRowViews) {
-                    v.animate().cancel();
-                    v.setTranslationY(0f);
-                    v.setElevation(0f);
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+                if (activeScroll != null && activeScroll.getParent() != null) {
+                    activeScroll.requestDisallowInterceptTouchEvent(false);
                 }
-                if (dragFromIdx >= 0 && dragCurrentIdx >= 0 && dragFromIdx != dragCurrentIdx
-                        && dragFromIdx < queueItems.size() && dragCurrentIdx < queueItems.size()) {
-                    VelvetBridgeModels.MediaItem moved = queueItems.remove(dragFromIdx);
-                    queueItems.add(dragCurrentIdx, moved);
-                    host.onCommand("reorder_queue", dragFromIdx + ":" + dragCurrentIdx);
-                }
+                final int from = dragFromIdx;
+                final int to = dragCurrentIdx;
                 dragFromIdx = -1;
                 dragCurrentIdx = -1;
-                renderQueueList();
+                for (View v : queueRowViews) {
+                    if (v != null) {
+                        v.animate().cancel();
+                        v.setTranslationY(0f);
+                        v.setElevation(0f);
+                    }
+                }
+                if (from >= 0 && to >= 0 && from != to
+                        && from < queueItems.size() && to < queueItems.size()) {
+                    VelvetBridgeModels.MediaItem moved = queueItems.remove(from);
+                    queueItems.add(to, moved);
+                    host.onCommand("reorder_queue", from + ":" + to);
+                    handler.postDelayed(() -> {
+                        if (currentScreen == Screen.PLAYER) {
+                            host.onBrowse("queue");
+                        }
+                    }, 700L);
+                }
+                // Defer rebuilding queue views so we never remove the view currently dispatching onTouch!
+                post(() -> {
+                    if (currentScreen == Screen.PLAYER) {
+                        renderQueueList();
+                    }
+                });
                 return true;
             default:
                 return false;
