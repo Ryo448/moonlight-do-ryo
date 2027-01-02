@@ -209,7 +209,16 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
     private boolean loadingMoreQueue;
     private long lastQueueLoadMoreMs;
     private int pendingQueueScrollY = -1;
+    private int queueShortRetryCount;
     private final List<View> queueRowViews = new ArrayList<>();
+    private final Runnable delayedQueueRefreshRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (currentScreen == Screen.PLAYER) {
+                VelvetYouTubeMusicView.this.host.onBrowse("queue");
+            }
+        }
+    };
     private final Runnable queueLoadMoreTimeoutRunnable = new Runnable() {
         @Override
         public void run() {
@@ -1276,6 +1285,18 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
 
         if (!state.title.isEmpty() && !state.title.equals(prevTitle) && currentScreen == Screen.PLAYER) {
             renderQueueList();
+            boolean foundInQueue = false;
+            for (VelvetBridgeModels.MediaItem q : queueItems) {
+                if (state.title.equalsIgnoreCase(q.title)) {
+                    foundInQueue = true;
+                    break;
+                }
+            }
+            if (queueItems.size() <= 1 || !foundInQueue) {
+                queueShortRetryCount = 0;
+                handler.removeCallbacks(delayedQueueRefreshRunnable);
+                handler.postDelayed(delayedQueueRefreshRunnable, 1000L);
+            }
         }
     }
 
@@ -1352,6 +1373,13 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
             if (currentScreen == Screen.PLAYER) {
                 pendingQueueScrollY = savedScrollY;
                 renderQueueList();
+                if (!wasLoadingMore && queueItems.size() <= 1 && queueShortRetryCount < 4) {
+                    queueShortRetryCount++;
+                    handler.removeCallbacks(delayedQueueRefreshRunnable);
+                    handler.postDelayed(delayedQueueRefreshRunnable, 1100L);
+                } else if (queueItems.size() > 1) {
+                    queueShortRetryCount = 0;
+                }
             }
             return;
         }
@@ -1533,16 +1561,14 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         showScreen(Screen.PLAYER);
         queueExhausted = false;
         loadingMoreQueue = false;
+        queueShortRetryCount = 0;
         boolean landscape = isLandscapeViewport();
         reparentPlayerViews(landscape);
         updatePlayerMediaSize(getEffectiveWidth(), getEffectiveHeight(), landscape);
         renderQueueList();
         host.onBrowse("queue");
-        handler.postDelayed(() -> {
-            if (currentScreen == Screen.PLAYER) {
-                host.onBrowse("queue");
-            }
-        }, 900L);
+        handler.removeCallbacks(delayedQueueRefreshRunnable);
+        handler.postDelayed(delayedQueueRefreshRunnable, 900L);
         syncVideoSubscription();
     }
 
@@ -2846,11 +2872,8 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
                     VelvetBridgeModels.MediaItem moved = queueItems.remove(from);
                     queueItems.add(to, moved);
                     host.onCommand("reorder_queue", from + ":" + to);
-                    handler.postDelayed(() -> {
-                        if (currentScreen == Screen.PLAYER) {
-                            host.onBrowse("queue");
-                        }
-                    }, 700L);
+                    handler.removeCallbacks(delayedQueueRefreshRunnable);
+                    handler.postDelayed(delayedQueueRefreshRunnable, 850L);
                 }
                 // Defer rebuilding queue views so we never remove the view currently dispatching onTouch!
                 post(() -> {
@@ -2952,13 +2975,11 @@ public final class VelvetYouTubeMusicView extends FrameLayout {
         if (item == null) return;
         queueExhausted = false;
         loadingMoreQueue = false;
+        queueShortRetryCount = 0;
         host.onPlayItem(item);
+        handler.removeCallbacks(delayedQueueRefreshRunnable);
         if (currentScreen == Screen.PLAYER) {
-            handler.postDelayed(() -> {
-                if (currentScreen == Screen.PLAYER) {
-                    host.onBrowse("queue");
-                }
-            }, 900L);
+            handler.postDelayed(delayedQueueRefreshRunnable, 900L);
         } else {
             openPlayer();
         }
